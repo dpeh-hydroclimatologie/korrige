@@ -1,0 +1,7 @@
+.pixi/
+__pycache__/
+*.egg-info/
+__marimo__/
+.pytest_cache/
+data/
+results/

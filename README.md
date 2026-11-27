@@ -1,0 +1,82 @@
+# rainette
+
+Spatial interpolation of daily streamflow and of hydrological simulation errors, with a common cross-validation to compare methods. The package ports the optimal interpolation of the RQH chain (`pyhydroclim.io_next`), the reference methods of Lachance-Cloutier et al. (2017) and adds catchment-similarity distances (Gower). It is meant for both research and production: it reproduces the output of the operational RQH chain and is intended to replace `io_next` and the optimal interpolation of xhydro.
+
+## Installation
+
+Windows, with pixi: `pixi install`, then `pixi run test`.
+
+## Concepts
+
+A site is a gauged station or a river reach. `Sites` holds, for each site, the catchment centroid in km (EPSG:32198), the drainage area, the series of ln(Q/A) observed (`z_obs`) and simulated (`z_bg`), shape (sites, days), and a pandas DataFrame of metadata and catchment attributes, one row per site.
+
+All methods share one interface:
+
+- `fit(stations)` estimates the parameters of the method (variogram, error correlation) from all stations and days. It keeps only the parameters.
+- `predict(stations, targets)` estimates ln(Q/A) at the targets, day by day, with the stations observed that day. Stations, period and targets may differ from those of `fit`, so a fitted method can correct a new simulation, a new period or new sites.
+- `weights(stations, targets, valid)` returns the weight of each station in the estimate of each target, for linear methods.
+
+Each method interpolates one of two fields, chosen by `field`. With `"value"`, it interpolates the observed ln(Q/A) and ignores the hydrological model, like the reference methods of the article. With `"departure"`, it interpolates the model error ln(Qo/Qs) and adds it to the simulation at the target.
+
+## Methods
+
+- `Background`: the simulation alone (HM in the article). It is the baseline that measures what the observations add.
+- `NearestNeighbours`: mean of the n nearest observed stations (3NN in the article), uniform or inverse-distance weights.
+- `OrdinaryKriging`: local kriging with uncertain data (OK in the article), climatological exponential variogram normalised by the daily variance.
+- `TopKriging`: top-kriging (TK in the article, Skøien et al., 2006), point variogram regularised over the catchments.
+- `OptimalInterpolation`: optimal interpolation of the model errors (SI in the article), port of `LachanceCloutierInterpolator`.
+
+`OptimalInterpolation` and `OrdinaryKriging` share one kriging solver (`rainette.methods.krige`). The weight constraint (`"simple"`, zero mean, or `"ordinary"`, weights summing to 1) and the neighbourhood size (`n_neighbours`) are options of both, independent of the correlation model.
+
+## Distances
+
+A distance is any callable `distance(a, b) -> np.ndarray` returning the (len(a), len(b)) matrix between two `Sites`. Methods receive it at construction.
+
+- `distances.euclidean`: distance between centroids, the one of the article.
+- `distances.bounding_box`: bounding-box distance of the RQH chain, which separates catchments of very different areas.
+- `distances.gower(ranges)`: Gower distance between catchment attributes. Numeric or qualitative attributes; missing values are left out pair by pair. `distances.gower_ranges(table, columns)` computes the ranges.
+- `distances.weighted_sum(distances, scales)`: sum of distances, each divided by its scale, for instance `distances.median_distance(d, stations)`.
+- `DistanceMatrix(values, rows, cols)`: a precomputed numpy matrix looked up by site identifier. Any tool can produce it (scipy, nuee, a river-network distance).
+
+Both `euclidean` and `bounding_box` accept `columns=("x_gauge", "y_gauge")` to use other coordinates than the centroids, for instance the gauges and reach outlets used by the RQH chain in November 2026.
+
+With numeric attributes, the Gower distance is a weighted Manhattan distance. The exponential correlation exp(-d/L) then stays positive definite, and so does that of a weighted sum of Euclidean and Gower distances. The SOAR form (1 + d/L) exp(-d/L) of the article has no such guarantee outside Euclidean space, so Gower strategies use the exponential form.
+
+## Validation
+
+`leave_one_out(method, stations)` removes each station in turn and estimates it from the others. The removed station only passes its simulation. By default the parameters are fitted once with all stations, as in the article and in the RQH chain; `refit=True` refits them without the removed station.
+
+`scores(result)` computes, station by station, the KGE' of Kling et al. (2012) used by the article, the KGE of Gupta et al. (2009), its components, the NSE on q and on ln(q), and the coverage of the 50 % and 90 % predictive intervals for methods that give an error variance.
+
+## Adapters, scripts and notebooks
+
+The core depends only on numpy, scipy and pandas. Site tables and scores are pandas DataFrames. The notebooks keep polars for their own tables and convert at the boundary. `rainette.adapters` reads specific sources:
+
+- `adapters.rqh.load_stations` and `load_reaches`: stations and reaches of an RQH run, prepared as in `pyhydroclim.rqh.ConfigurableInterpolationPipeline`.
+- `adapters.meandre.basin_attributes`: meandre reach attributes, aggregated over each upstream catchment.
+
+The text of the scripts and notebooks is in French, for the RQH team. Their identifiers are in English, like those of the package.
+
+1. `pixi run attributes` writes `data/basin-attributes.parquet`.
+2. `pixi run compare` runs the cross-validation of every strategy of `rainette.benchmark.default_methods` on the stations of an RQH run, shore by shore, and writes the scores to `results/`.
+3. `analyses/comparison.py` shows these scores. `analyses/presentation.py` presents the package on a synthetic river, from the Gaussian view of interpolation to the comparison of methods.
+
+## Reference tests
+
+- `tests/test_reference_pyhydroclim.py` checks that `OptimalInterpolation` gives the same R0, L, estimates and variances as `LachanceCloutierInterpolator`, in cross-validation and prediction. It needs pyhydroclim, hence the rqh environment: `$env:PYTHONPATH = "<folder with pytest>;src;../pyhydroclim/src"`, then `pixi run --manifest-path ../rqh/pixi.toml python -m pytest tests/test_reference_pyhydroclim.py`.
+- `tests/test_rqh_production.py` checks that rainette reproduces the discharges written by the RQH chain for run 2026-11 (shore Sud, LN24HA). It is skipped when the run is not on disk.
+
+## Choices and departures from the article
+
+- Kriging with uncertain data. The article writes (K + O) w = k. The code solves the covariance system with +O on the diagonal, or for top-kriging the semivariance system with -O on the diagonal, which is equivalent under sum w = 1. Both forms are checked against each other in the tests.
+- Climatological variogram. The article averages the semivariances per class day by day, then averages the days. The code first averages each pair over its common days, then the pairs of a class, weighted by their number of days.
+- Top-kriging. Each catchment is a square of area A centred on its centroid, as in figure 3b of the article. True catchment outlines would better represent nested catchments. The point variogram is fitted by scipy's differential evolution rather than SCE-UA.
+- Validation. Only leave-one-out is implemented, not the four subsamples of the article (near, far, smaller and larger stations).
+- Catchment attributes. The network of each meandre territory is closed: about thirty OUTM reaches receive another territory and do not aggregate its attributes. The drainage area used by the Gower distance is that of the RQH station or reach. The SIGEOM deposit map covers a third of the reaches and is not among the default attributes.
+
+## References
+
+- Gower, J. C. (1971). A general coefficient of similarity and some of its properties. Biometrics 27, 857-871.
+- Kling, H., Fuchs, M., Paulin, M. (2012). Runoff conditions in the upper Danube basin under an ensemble of climate change scenarios. Journal of Hydrology 424-425, 264-277.
+- Lachance-Cloutier, S., Turcotte, R., Cyr, J.-F. (2017). Combining streamflow observations and hydrologic simulations for the retrospective estimation of daily streamflow for ungauged rivers in southern Quebec (Canada). Journal of Hydrology 550, 294-306. https://doi.org/10.1016/j.jhydrol.2017.05.011
+- Skøien, J. O., Merz, R., Blöschl, G. (2006). Top-kriging, geostatistics on stream networks. Hydrology and Earth System Sciences 10, 277-287.
