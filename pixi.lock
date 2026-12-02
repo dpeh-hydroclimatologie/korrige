@@ -1115,6 +1115,29 @@ packages:
   - pkg:pypi/jsonschema-specifications?source=hash-mapping
   size: 19236
   timestamp: 1757335715225
+- pypi: ./
+  name: korrige
+  version: 0.1.0
+  sha256: 3821140808382faeb1f6f0260fcf74058a78a1f3da57c9d5541703efec0c5be4
+  requires_dist:
+  - numpy
+  - scipy
+  - pandas
+  - pyproj ; extra == 'scripts'
+  - xarray ; extra == 'scripts'
+  - zarr>=2.13,<3 ; extra == 'scripts'
+  - dask ; extra == 'scripts'
+  - netcdf4 ; extra == 'scripts'
+  - duckdb ; extra == 'scripts'
+  - pyarrow ; extra == 'scripts'
+  - marimo ; extra == 'notebooks'
+  - polars ; extra == 'notebooks'
+  - pyarrow ; extra == 'notebooks'
+  - lets-plot ; extra == 'notebooks'
+  - altair[all]>=6.3.0 ; extra == 'notebooks'
+  - pydantic-ai>=2.71.0 ; extra == 'notebooks'
+  requires_python: '>=3.13'
+  editable: true
 - conda: https://conda.anaconda.org/conda-forge/win-64/krb5-1.22.2-h719d79b_2.conda
   sha256: 63ff03324e903eb01a715ccf357df56d66224e61952fd6615d86490ebefb3285
   md5: 93f5a01dec294a2228f757fe2f3432d4
@@ -2885,29 +2908,6 @@ packages:
   - pkg:pypi/pyzmq?source=compressed-mapping
   size: 192016
   timestamp: 1793791729750
-- pypi: ./
-  name: korrige
-  version: 0.1.0
-  sha256: 47931d344d1f05a44dd07418f6ea47982f3ad02a1e8e3a3ad3e6eb6ce0f044b5
-  requires_dist:
-  - numpy
-  - scipy
-  - pandas
-  - pyproj ; extra == 'scripts'
-  - xarray ; extra == 'scripts'
-  - zarr>=2.13,<3 ; extra == 'scripts'
-  - dask ; extra == 'scripts'
-  - netcdf4 ; extra == 'scripts'
-  - duckdb ; extra == 'scripts'
-  - pyarrow ; extra == 'scripts'
-  - marimo ; extra == 'notebooks'
-  - polars ; extra == 'notebooks'
-  - pyarrow ; extra == 'notebooks'
-  - lets-plot ; extra == 'notebooks'
-  - altair[all]>=6.3.0 ; extra == 'notebooks'
-  - pydantic-ai>=2.71.0 ; extra == 'notebooks'
-  requires_python: '>=3.13'
-  editable: true
 - conda: https://conda.anaconda.org/conda-forge/win-64/re2-2025.11.05-haef9524_4.conda
   sha256: 5ef8b1076a15fbcde87619d25eb4dd8762a9f340a6b1f92c9015b6f4ff7e5b28
   md5: 4d9ce3dc9856c12c978a6770cfda9bf0

@@ -12,13 +12,14 @@ import numpy as np
 
 from ..distances import Distance, describe, euclidean
 from ..sites import Sites
-from ..variogram import binned_variogram, minimize_on_grid
+from ..variogram import binned_variogram, daily_centred_correlation, minimize_on_grid
 from .base import Field, LinearInterpolator, Solver, check_finite
 from .kriging import Constraint, _check_constraint, covariance_solver
 
 logger = logging.getLogger(__name__)
 
 EcfForm = Literal["soar", "exponential"]
+EcfEstimator = Literal["variogram", "daily_centred"]
 
 
 def ecf(h: np.ndarray, r0: float, l: float, form: EcfForm) -> np.ndarray:
@@ -37,7 +38,7 @@ def ecf(h: np.ndarray, r0: float, l: float, form: EcfForm) -> np.ndarray:
 class OptimalInterpolation(LinearInterpolator):
     """Optimal (statistical) interpolation, SI, of the departures between observation and background.
 
-    The analysis at site e is z_e = m_e + sum_i w_i (z_i - m_i), where m is the background (equation 15). With the default simple constraint, the weights solve (rho_oo + sigma²_o/sigma²_b I) w = rho_eo (equation 16), with the stations observed that day. The correlation rho derives from R(h), fitted on the empirical variogram of the departures.
+    The analysis at site e is z_e = m_e + sum_i w_i (z_i - m_i), where m is the background (equation 15). With the default simple constraint, the weights solve (rho_oo + sigma²_o/sigma²_b I) w = rho_eo (equation 16), with the stations observed that day. The correlation rho derives from R(h), fitted on the empirical variogram or correlation of the departures.
 
     Parameters
     ----------
@@ -48,7 +49,7 @@ class OptimalInterpolation(LinearInterpolator):
     ratio_var_bg : float
         Fixed ratio sigma²_o / sigma²_b (0.25 in the article).
     variogram_bins : int
-        Number of distance classes of the empirical variogram.
+        Number of distance classes of the empirical variogram or correlation.
     r0_bounds : tuple
         Bounds of R0.
     l_bounds : tuple or None
@@ -63,6 +64,8 @@ class OptimalInterpolation(LinearInterpolator):
         Imposed R0 and L, for instance {"r0": 0.55, "l": 33.82}. `fit` then fits nothing but sigma²_b.
     ecf_grid : tuple
         Points of the starting grid of the fit, in R0 then in log(L).
+    ecf_estimator : "variogram" or "daily_centred"
+        "variogram" (default) pools pairs and days and fits gamma(h) = sigma² (1 - R(h)). "daily_centred" centres the departures on their spatial mean day by day and fits R(h) to the empirical correlation, see `daily_centred_correlation`. The centring removes the error shared by all stations on a day, which otherwise keeps the correlation high at long distance and pushes L to its bound. It needs days with at least `variogram_bins` observed stations. Unused when `ecf_params` is given. Same as "centre_quotidien" in pyhydroclim.
     constraint : "simple" or "ordinary"
         "simple" (article): the departures have zero mean and the correction vanishes far from the stations. "ordinary": the weights sum to 1, the error mean is re-estimated locally.
     n_neighbours : int or None
@@ -87,8 +90,12 @@ class OptimalInterpolation(LinearInterpolator):
         constraint: Constraint = "simple",
         n_neighbours: int | None = None,
         label: str | None = None,
+        ecf_estimator: EcfEstimator = "variogram",
     ):
         _check_constraint(constraint, "departure")
+        if ecf_estimator not in ("variogram", "daily_centred"):
+            raise ValueError(f"Unknown ECF estimator: {ecf_estimator!r}")
+        self.ecf_estimator = ecf_estimator
         self.distance = distance
         self.ecf_form = ecf_form
         self.ratio_var_bg = ratio_var_bg
@@ -107,19 +114,29 @@ class OptimalInterpolation(LinearInterpolator):
 
     def __repr__(self) -> str:
         extra = "" if self.constraint == "simple" and self.n_neighbours is None else f", {self.constraint}, n={self.n_neighbours}"
+        if self.ecf_estimator != "variogram":
+            extra = f", {self.ecf_estimator}{extra}"
         return f"OptimalInterpolation({describe(self.distance)}, {self.ecf_form}, ratio={self.ratio_var_bg}{extra})"
 
     def fit(self, stations: Sites) -> OptimalInterpolation:
-        """Estimates sigma²_b, the empirical variogram of the departures and the parameters R0 and L."""
+        """Estimates sigma²_b and the parameters R0 and L.
+
+        `variogram_` holds the class centres and semivariances of the departures. With the "daily_centred" estimator, `correlogram_` holds the class centres, correlations and weights used for the fit; it is None otherwise.
+        """
         departures = stations.departures()
         # The variance of the departures is sigma²_b + sigma²_o = sigma²_b (1 + ratio)
         self.sigma2_innovations_ = float(np.nanvar(departures))
         self.sigma2_b_ = self.sigma2_innovations_ / (1.0 + self.ratio_var_bg)
         self.prior_var_ = self.sigma2_b_
         self.obs_error_var_ = self.sigma2_b_ * self.ratio_var_bg
-        self.variogram_ = binned_variogram(self.distance(stations, stations), departures, self.variogram_bins, self.hmax_divider)
+        distances = self.distance(stations, stations)
+        self.variogram_ = binned_variogram(distances, departures, self.variogram_bins, self.hmax_divider)
+        self.correlogram_ = None
         if self.ecf_params:
             self.ecf_params_ = {"r0": float(self.ecf_params["r0"]), "l": float(self.ecf_params["l"])}
+        elif self.ecf_estimator == "daily_centred":
+            self.correlogram_ = daily_centred_correlation(check_finite(distances, "station-station"), departures, self.variogram_bins, self.hmax_divider)
+            self.ecf_params_ = self._fit_correlation(*self.correlogram_)
         else:
             self.ecf_params_ = self._fit_ecf(*self.variogram_, self.sigma2_innovations_)
         logger.info("%s: R0 = %.3f, L = %.4g", self.name, self.ecf_params_["r0"], self.ecf_params_["l"])
@@ -135,12 +152,24 @@ class OptimalInterpolation(LinearInterpolator):
             r0, l = params
             return float(np.mean((gamma[keep] - sigma2 * (1.0 - ecf(centers[keep], r0, l, self.ecf_form))) ** 2))
 
+        return minimize_on_grid(objective, self.r0_bounds, self._l_bounds(centers.max()), self.ecf_grid)
+
+    def _fit_correlation(self, centers: np.ndarray, correlations: np.ndarray, weights: np.ndarray) -> dict[str, float]:
+        """Fits R0 and L by weighted least squares between R(h) and the empirical correlation of each class."""
+        keep = np.isfinite(centers) & np.isfinite(correlations) & np.isfinite(weights)
+        if not keep.any():
+            raise ValueError("Empirical correlation without any usable class: at least two usable days are needed")
+
+        def objective(params):
+            r0, l = params
+            return float(np.sum(weights[keep] * (ecf(centers[keep], r0, l, self.ecf_form) - correlations[keep]) ** 2))
+
+        return minimize_on_grid(objective, self.r0_bounds, self._l_bounds(centers[keep].max()), self.ecf_grid)
+
+    def _l_bounds(self, hmax: float) -> tuple[float, float]:
         if self.l_bounds is not None:
-            l_bounds = self.l_bounds
-        else:
-            hmax = centers.max()
-            l_bounds = (hmax * self.l_bounds_fraction[0], hmax * self.l_bounds_fraction[1])
-        return minimize_on_grid(objective, self.r0_bounds, l_bounds, self.ecf_grid)
+            return self.l_bounds
+        return hmax * self.l_bounds_fraction[0], hmax * self.l_bounds_fraction[1]
 
     def correlation(self, h: np.ndarray) -> np.ndarray:
         """Correlation rho of the background errors at distance h. Without normalisation, a zero distance means the same site and gives 1."""

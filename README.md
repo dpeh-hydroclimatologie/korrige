@@ -25,7 +25,7 @@ Each method interpolates one of two fields, chosen by `field`. With `"value"`, i
 - `Background`: the background alone (HM, the hydrological model, in the article). It is the baseline that measures what the observations add.
 - `NearestNeighbours`: mean of the n nearest observed stations (3NN in the article), uniform or inverse-distance weights.
 - `OrdinaryKriging`: local kriging with uncertain data (OK in the article), climatological exponential variogram normalised by the daily variance.
-- `OptimalInterpolation`: optimal interpolation of the departures (SI in the article), port of `LachanceCloutierInterpolator`.
+- `OptimalInterpolation`: optimal interpolation of the departures (SI in the article), port of `LachanceCloutierInterpolator`. `ecf_estimator` chooses how the correlation function is estimated: `"variogram"` pools pairs and days, `"daily_centred"` centres the departures day by day first, which removes the error shared by all stations on a day. `ecf_params` imposes R0 and L instead, for instance those fitted on a larger network: `OptimalInterpolation(ecf_params=province.ecf_params_)`, with the same `ecf_form` and distance.
 - `hydro.TopKriging`: top-kriging (TK in the article, Skøien et al., 2006), point variogram regularised over the catchments. It requires `area`.
 
 `OptimalInterpolation` and `OrdinaryKriging` share one kriging solver (`korrige.methods.krige`). The weight constraint (`"simple"`, zero mean, or `"ordinary"`, weights summing to 1) and the neighbourhood size (`n_neighbours`) are options of both, independent of the correlation model. The default parameters, such as the measurement-error variance of the kriging methods, are those of the streamflow application: set them for another variable.
@@ -40,7 +40,7 @@ A distance is any callable `distance(a, b) -> np.ndarray` returning the (len(a),
 - `DistanceMatrix(values, rows, cols)`: a precomputed numpy matrix looked up by site identifier. Any tool can produce it (scipy, nuee, a river-network distance).
 - `hydro.bounding_box`: bounding-box distance of the RQH chain, which separates catchments of very different areas. It requires `area`.
 
-Both `euclidean` and `bounding_box` accept `columns=("x_gauge", "y_gauge")` to use two columns of the site table as coordinates, for instance the gauges and reach outlets used by the RQH chain in November 2026.
+Both `euclidean` and `bounding_box` accept `columns=("x_gauge", "y_gauge")` to use two columns of the site table as coordinates, for instance gauges and reach outlets instead of catchment centroids.
 
 With numeric attributes, the Gower distance is a weighted Manhattan distance. The exponential correlation exp(-d/L) then stays positive definite, and so does that of a weighted sum of Euclidean and Gower distances. The SOAR form (1 + d/L) exp(-d/L) of the article has no such guarantee outside Euclidean space, so Gower strategies use the exponential form.
 
@@ -68,7 +68,7 @@ The text of the scripts and notebooks is in French, for the RQH team. Their iden
 ## Reference tests
 
 - `tests/test_reference_pyhydroclim.py` checks that `OptimalInterpolation` gives the same R0, L, estimates and variances as `LachanceCloutierInterpolator`, in cross-validation and prediction. It is skipped without pyhydroclim. To run it, use the pyhydroclim development environment from this folder: `$env:PYTHONPATH = "../pyhydroclim/src;src"`, then `../pyhydroclim/.pixi/envs/dev/python.exe -m pytest tests/test_reference_pyhydroclim.py`.
-- `tests/test_rqh_production.py` checks that korrige reproduces the discharges written by the RQH chain for run 2026-11 (shore Sud, LN24HA). It is skipped when the run is not on disk.
+- `tests/test_rqh_production.py` checks that korrige reproduces the R0, L and discharges written by the RQH chain for run 2026-11 (shore Sud, LN24HA), as recomputed on 2026-12-02. It is skipped when the run is not on disk.
 
 ## Choices and departures from the article
 

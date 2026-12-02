@@ -81,6 +81,48 @@ def binned_variogram(distances: np.ndarray, departures: np.ndarray, n_bins: int,
     return centers, gamma
 
 
+def daily_centred_correlation(distances: np.ndarray, departures: np.ndarray, n_bins: int, hmax_divider: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Empirical correlation of the departures centred day by day (`ecf_estimator="centre_quotidien"` of `LachanceCloutierInterpolator`, from the MATLAB code).
+
+    On each day with at least `n_bins` observed stations and a positive variance, the departures are centred on their spatial mean and the product of each pair of distinct stations is divided by the spatial variance of the day. Pairs at least as far as the largest station distance divided by `hmax_divider` are left out. The others fall into `n_bins` classes of equal count, from the distance quantiles. The correlation of a class is the mean over days of the daily mean.
+
+    Returns the mean distance of each class, its correlation, and its weight: the inverse of the variance of the correlation among days, normalised to sum to 1.
+    """
+    iu, ju = np.triu_indices(distances.shape[0], k=1)
+    h = distances[iu, ju]
+    keep = h < h.max() / hmax_divider
+    iu, ju, h = iu[keep], ju[keep], h[keep]
+    edges = np.quantile(h, np.linspace(0.0, 1.0, n_bins + 1))
+    bins = np.clip(np.searchsorted(edges, h, side="right") - 1, 0, n_bins - 1)
+    centers = np.array([h[bins == b].mean() if np.any(bins == b) else np.nan for b in range(n_bins)])
+    min_stations = max(n_bins, 2)
+    daily = []
+    for d in departures.T:
+        valid = np.isfinite(d)
+        if valid.sum() < min_stations:
+            continue
+        variance = np.nanvar(d, ddof=1)
+        if not variance > 0:
+            continue
+        centred = d - np.nanmean(d)
+        pair_ok = valid[iu] & valid[ju]
+        product = centred[iu[pair_ok]] * centred[ju[pair_ok]] / variance
+        sums = np.bincount(bins[pair_ok], weights=product, minlength=n_bins)
+        counts = np.bincount(bins[pair_ok], minlength=n_bins)
+        daily.append(np.where(counts > 0, sums / np.maximum(counts, 1), np.nan))
+    if not daily:
+        raise ValueError(f"No day with at least {min_stations} observed stations to estimate the correlation")
+    daily = np.array(daily)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        correlations = np.nanmean(daily, axis=0)
+        variance = np.nanvar(daily, axis=0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        weights = np.where(variance > 0, 1.0 / variance, np.nan)
+        weights = weights / np.nansum(weights)
+    return centers, correlations, weights
+
+
 def minimize_on_grid(objective: Callable[[tuple[float, float]], float], r0_bounds: tuple[float, float], l_bounds: tuple[float, float], grid: tuple[int, int] = (23, 41)) -> dict[str, float]:
     """Minimises the objective over (r0, l): coarse grid, then L-BFGS-B with l in log.
 

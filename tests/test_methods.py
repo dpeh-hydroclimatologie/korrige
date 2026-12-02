@@ -172,3 +172,27 @@ def test_leave_one_out_never_passes_the_target_observation(network):
             return super().predict(stations, targets)
 
     leave_one_out(Spy(), network)
+
+
+def test_daily_centred_correlation_ignores_the_error_shared_by_all_stations(network):
+    shift = np.random.default_rng(5).normal(0, 1.0, network.n_times)
+    shifted = replace(network, obs=network.obs + shift, check_coordinates=False)
+    options = {"ecf_form": "exponential", "variogram_bins": 10, "ecf_estimator": "daily_centred"}
+    a, b = OptimalInterpolation(**options).fit(network), OptimalInterpolation(**options).fit(shifted)
+    assert np.allclose(a.correlogram_[1], b.correlogram_[1])
+    assert np.isclose(a.ecf_params_["l"], b.ecf_params_["l"])
+    assert np.isclose(a.correlogram_[2].sum(), 1.0)
+
+
+def test_daily_centred_correlation_needs_enough_stations_per_day(network):
+    with pytest.raises(ValueError, match="at least 25 observed stations"):
+        OptimalInterpolation(variogram_bins=25, ecf_estimator="daily_centred").fit(network.subset(np.arange(20)))
+    with pytest.raises(ValueError, match="Unknown ECF estimator"):
+        OptimalInterpolation(ecf_estimator="centre_quotidien")
+
+
+def test_imposed_parameters_come_from_a_larger_network(network):
+    province = OptimalInterpolation().fit(network)
+    region = OptimalInterpolation(ecf_params=province.ecf_params_, ecf_estimator="daily_centred", variogram_bins=25).fit(network.subset(np.arange(8)))
+    assert region.ecf_params_ == province.ecf_params_
+    assert region.correlogram_ is None

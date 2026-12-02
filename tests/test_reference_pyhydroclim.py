@@ -12,15 +12,16 @@ from korrige.hydro import bounding_box
 lc = pytest.importorskip("pyhydroclim.io_next.lachance_cloutier")
 
 
+@pytest.mark.parametrize("estimator, reference_estimator", [("variogram", "variogramme"), ("daily_centred", "centre_quotidien")])
 @pytest.mark.parametrize("form, distance, normalize", [(1, euclidean, True), (2, bounding_box, True), (2, euclidean, False)])
-def test_same_parameters_predictions_and_leave_one_out(network, form, distance, normalize):
+def test_same_parameters_predictions_and_leave_one_out(network, form, distance, normalize, estimator, reference_estimator):
     q_obs = network.area[:, None] * np.exp(network.obs)
     q_bg = network.area[:, None] * np.exp(network.background)
-    reference = lc.LachanceCloutierInterpolator(ecf_form=form, projected_coords=True, use_area_based_distance=distance is bounding_box, normalize_variogram=normalize, hmax_divider=3.0, ratio_var_bg=0.15)
+    reference = lc.LachanceCloutierInterpolator(ecf_form=form, projected_coords=True, use_area_based_distance=distance is bounding_box, normalize_variogram=normalize, hmax_divider=3.0, ratio_var_bg=0.15, variogram_bins=10, ecf_estimator=reference_estimator)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         reference.fit(network.y, network.x, network.area, q_obs, network.y, network.x, network.area, background_discharge=q_bg, background_discharge_obs=q_bg)
-        ours = OptimalInterpolation(distance=distance, ecf_form="soar" if form == 1 else "exponential", normalize_variogram=normalize, hmax_divider=3.0, ratio_var_bg=0.15)
+        ours = OptimalInterpolation(distance=distance, ecf_form="soar" if form == 1 else "exponential", normalize_variogram=normalize, hmax_divider=3.0, ratio_var_bg=0.15, variogram_bins=10, ecf_estimator=estimator)
         result = leave_one_out(ours, network)
     assert np.isclose(ours.ecf_params_["r0"], reference.ecf_params_["r0"], rtol=1e-6)
     assert np.isclose(ours.ecf_params_["l"], reference.ecf_params_["l"], rtol=1e-6)
