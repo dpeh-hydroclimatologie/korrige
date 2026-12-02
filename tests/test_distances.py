@@ -4,9 +4,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from rainette import DistanceMatrix, OptimalInterpolation, Sites, leave_one_out
-from rainette.distances import describe, euclidean, gower, gower_ranges, median_distance, weighted_sum
-from rainette.hydro import bounding_box
+from korrige import DistanceMatrix, OptimalInterpolation, Sites, leave_one_out
+from korrige.distances import describe, euclidean, gower, gower_ranges, median_distance, weighted_sum
+from korrige.hydro import bounding_box
 
 
 def sites(x, y, area, table=None, ids=None):

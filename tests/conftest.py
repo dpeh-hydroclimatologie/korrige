@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from rainette import Sites
+from korrige import Sites
 
 
 def synthetic_network(n_stations: int = 30, n_days: int = 150, length_scale: float = 80.0, seed: int = 1, missing: float = 0.1) -> Sites:

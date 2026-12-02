@@ -1,6 +1,6 @@
-# rainette
+# korrige
 
-Statistical interpolation of observations, with or without a background field, with a common cross-validation to compare methods. The core works on any variable. `rainette.hydro` adds what depends on catchments. The first application is daily streamflow: the package ports the optimal interpolation of the RQH chain (`pyhydroclim.io_next`) and the reference methods of Lachance-Cloutier et al. (2017), adds attribute-similarity distances (Gower), and is intended to replace `io_next` and the optimal interpolation of xhydro.
+Statistical interpolation of observations, with or without a background field, with a common cross-validation to compare methods. The core works on any variable. `korrige.hydro` adds what depends on catchments. The first application is daily streamflow: the package ports the optimal interpolation of the RQH chain (`pyhydroclim.io_next`) and the reference methods of Lachance-Cloutier et al. (2017), adds attribute-similarity distances (Gower), and is intended to replace `io_next` and the optimal interpolation of xhydro.
 
 ## Installation
 
@@ -10,7 +10,7 @@ Windows, with pixi: `pixi install`, then `pixi run test`.
 
 A site is a point where the variable is observed or estimated: a gauging or weather station, a river reach, a grid cell. `Sites` holds, for each site, its identifier, projected coordinates `x` and `y`, the series `obs` and `background` of shape (sites, days), an optional `area` and an optional pandas DataFrame of metadata and attributes, one row per site.
 
-rainette neither projects nor transforms. Pass projected coordinates, in any length unit, with areas in the square of that unit. A `GeographicCoordinatesWarning` is raised when the coordinates look like degrees. Pass the values on the scale to be interpolated, for instance ln(Q/A) for streamflow, and transform the estimates back afterwards.
+korrige neither projects nor transforms. Pass projected coordinates, in any length unit, with areas in the square of that unit. A `GeographicCoordinatesWarning` is raised when the coordinates look like degrees. Pass the values on the scale to be interpolated, for instance ln(Q/A) for streamflow, and transform the estimates back afterwards.
 
 All methods share one interface:
 
@@ -28,7 +28,7 @@ Each method interpolates one of two fields, chosen by `field`. With `"value"`, i
 - `OptimalInterpolation`: optimal interpolation of the departures (SI in the article), port of `LachanceCloutierInterpolator`.
 - `hydro.TopKriging`: top-kriging (TK in the article, Skøien et al., 2006), point variogram regularised over the catchments. It requires `area`.
 
-`OptimalInterpolation` and `OrdinaryKriging` share one kriging solver (`rainette.methods.krige`). The weight constraint (`"simple"`, zero mean, or `"ordinary"`, weights summing to 1) and the neighbourhood size (`n_neighbours`) are options of both, independent of the correlation model. The default parameters, such as the measurement-error variance of the kriging methods, are those of the streamflow application: set them for another variable.
+`OptimalInterpolation` and `OrdinaryKriging` share one kriging solver (`korrige.methods.krige`). The weight constraint (`"simple"`, zero mean, or `"ordinary"`, weights summing to 1) and the neighbourhood size (`n_neighbours`) are options of both, independent of the correlation model. The default parameters, such as the measurement-error variance of the kriging methods, are those of the streamflow application: set them for another variable.
 
 ## Distances
 
@@ -52,7 +52,7 @@ With numeric attributes, the Gower distance is a weighted Manhattan distance. Th
 
 ## Layout, scripts and notebooks
 
-The package depends only on numpy, scipy and pandas. The core never imports `rainette.hydro`, which holds `bounding_box`, `DEFAULT_GOWER_COLUMNS`, `TopKriging`, `scores` and `benchmark.default_methods`.
+The package depends only on numpy, scipy and pandas. The core never imports `korrige.hydro`, which holds `bounding_box`, `DEFAULT_GOWER_COLUMNS`, `TopKriging`, `scores` and `benchmark.default_methods`.
 
 The data readers of the tests and comparisons are scripts, outside the package. Install their dependencies with the `scripts` extra.
 
@@ -62,13 +62,13 @@ The data readers of the tests and comparisons are scripts, outside the package. 
 The text of the scripts and notebooks is in French, for the RQH team. Their identifiers are in English, like those of the package.
 
 1. `pixi run attributes` writes `data/basin-attributes.parquet`.
-2. `pixi run compare` runs the cross-validation of every strategy of `rainette.hydro.benchmark.default_methods` on the stations of an RQH run, shore by shore, and writes the scores to `results/`.
+2. `pixi run compare` runs the cross-validation of every strategy of `korrige.hydro.benchmark.default_methods` on the stations of an RQH run, shore by shore, and writes the scores to `results/`.
 3. `analyses/comparison.py` shows these scores. `analyses/presentation.py` presents the package on a synthetic river, from the Gaussian view of interpolation to the comparison of methods.
 
 ## Reference tests
 
 - `tests/test_reference_pyhydroclim.py` checks that `OptimalInterpolation` gives the same R0, L, estimates and variances as `LachanceCloutierInterpolator`, in cross-validation and prediction. It is skipped without pyhydroclim. To run it, use the pyhydroclim development environment from this folder: `$env:PYTHONPATH = "../pyhydroclim/src;src"`, then `../pyhydroclim/.pixi/envs/dev/python.exe -m pytest tests/test_reference_pyhydroclim.py`.
-- `tests/test_rqh_production.py` checks that rainette reproduces the discharges written by the RQH chain for run 2026-11 (shore Sud, LN24HA). It is skipped when the run is not on disk.
+- `tests/test_rqh_production.py` checks that korrige reproduces the discharges written by the RQH chain for run 2026-11 (shore Sud, LN24HA). It is skipped when the run is not on disk.
 
 ## Choices and departures from the article
 

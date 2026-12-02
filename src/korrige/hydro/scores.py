@@ -22,13 +22,13 @@ def kge_components(obs: np.ndarray, sim: np.ndarray) -> tuple[float, float, floa
 def scores(result: LooResult, inverse: Callable[[np.ndarray], np.ndarray] | None = None, min_days: int = 365) -> pd.DataFrame:
     """Per-station hydrological scores, as a pandas DataFrame. A score that cannot be computed is NaN.
 
-    rainette interpolates the values it receives, on any scale. `inverse` brings them back to discharge before the efficiency scores, for instance `np.exp` when the interpolated values are ln(Q/A). None: the values are discharges already.
+    korrige interpolates the values it receives, on any scale. `inverse` brings them back to discharge before the efficiency scores, for instance `np.exp` when the interpolated values are ln(Q/A). None: the values are discharges already.
 
     - kge_prime: KGE' of Kling et al. (2012), the score of Lachance-Cloutier et al. (2017, equation 19), on discharge.
     - kge: KGE of Gupta et al. (2009), on discharge.
     - r, beta, gamma: components of KGE', on discharge.
     - nse and nse_transformed: Nash-Sutcliffe efficiency on discharge and on the values as interpolated.
-    - coverage_50 and coverage_90: see `rainette.scores`.
+    - coverage_50 and coverage_90: see `korrige.scores`.
 
     A station observed fewer than `min_days` days gets no score.
     """

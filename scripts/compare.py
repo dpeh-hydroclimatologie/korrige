@@ -18,9 +18,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from rainette import leave_one_out
-from rainette.hydro import scores
-from rainette.hydro.benchmark import default_methods
+from korrige import leave_one_out
+from korrige.hydro import scores
+from korrige.hydro.benchmark import default_methods
 
 from rqh_data import load_stations
 

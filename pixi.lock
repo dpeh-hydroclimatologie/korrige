@@ -2886,7 +2886,7 @@ packages:
   size: 192016
   timestamp: 1793791729750
 - pypi: ./
-  name: rainette
+  name: korrige
   version: 0.1.0
   sha256: 47931d344d1f05a44dd07418f6ea47982f3ad02a1e8e3a3ad3e6eb6ce0f044b5
   requires_dist:

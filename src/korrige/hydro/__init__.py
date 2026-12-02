@@ -1,4 +1,4 @@
-"""Hydrological layer of rainette: catchment distances, top-kriging and efficiency scores. The core never imports it."""
+"""Hydrological layer of korrige: catchment distances, top-kriging and efficiency scores. The core never imports it."""
 
 from .distances import DEFAULT_GOWER_COLUMNS, bounding_box
 from .scores import kge_components, scores

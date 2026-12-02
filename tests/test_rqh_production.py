@@ -10,8 +10,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from rainette import OptimalInterpolation
-from rainette.hydro import bounding_box
+from korrige import OptimalInterpolation
+from korrige.hydro import bounding_box
 
 RUN = Path("D:/rqh/rqh_2026-11/run")
 REGION_INFO = Path(__file__).resolve().parents[2] / "rqh" / "run" / "kitdata" / "io" / "region_info.csv"

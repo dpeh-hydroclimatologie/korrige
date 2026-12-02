@@ -1,5 +1,5 @@
 [project]
-name = "rainette"
+name = "korrige"
 version = "0.1.0"
 description = "Interpolation statistique d'observations, avec ou sans champ de fond, et validation croisée ; couche hydrologique incluse"
 readme = "README.md"
@@ -19,7 +19,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/rainette"]
+packages = ["src/korrige"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -50,7 +50,7 @@ pydantic-ai = ">=2.71.0,<3"
 altair = ">=6.3.0,<7"
 
 [tool.pixi.pypi-dependencies]
-rainette = { path = ".", editable = true }
+korrige = { path = ".", editable = true }
 lets-plot = "*"
 
 [tool.pixi.tasks]

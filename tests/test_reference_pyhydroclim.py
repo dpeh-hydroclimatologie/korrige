@@ -5,9 +5,9 @@ import warnings
 import numpy as np
 import pytest
 
-from rainette import OptimalInterpolation, leave_one_out
-from rainette.distances import euclidean
-from rainette.hydro import bounding_box
+from korrige import OptimalInterpolation, leave_one_out
+from korrige.distances import euclidean
+from korrige.hydro import bounding_box
 
 lc = pytest.importorskip("pyhydroclim.io_next.lachance_cloutier")
 

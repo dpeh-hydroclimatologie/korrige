@@ -114,7 +114,7 @@ class OrdinaryKriging(LinearInterpolator):
     n_neighbours : int or None
         Neighbourhood size, 5 in the article. None: all observed stations.
     distance : callable
-        Distance between sites, see `rainette.distances`. Centroid distance by default.
+        Distance between sites, see `korrige.distances`. Centroid distance by default.
     field : "value" or "departure"
         "value" interpolates the observations, as in the article. "departure" interpolates obs - background.
     constraint : "ordinary" or "simple"

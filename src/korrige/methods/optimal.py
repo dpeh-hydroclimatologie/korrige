@@ -1,6 +1,6 @@
 """Optimal interpolation of the departures from a background (Lachance-Cloutier et al., 2017).
 
-Port of `pyhydroclim.io_next.LachanceCloutierInterpolator`, with the same parameters, estimates and variances. The distance is any callable of `rainette.distances`; the weight constraint and the neighbourhood are options shared with `OrdinaryKriging`.
+Port of `pyhydroclim.io_next.LachanceCloutierInterpolator`, with the same parameters, estimates and variances. The distance is any callable of `korrige.distances`; the weight constraint and the neighbourhood are options shared with `OrdinaryKriging`.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ class OptimalInterpolation(LinearInterpolator):
     Parameters
     ----------
     distance : callable
-        Distance between sites, see `rainette.distances`. Centroid distance by default (article).
+        Distance between sites, see `korrige.distances`. Centroid distance by default (article).
     ecf_form : "soar" or "exponential"
         Form of the correlation function, see `ecf`.
     ratio_var_bg : float

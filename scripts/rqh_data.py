@@ -1,6 +1,6 @@
-"""Stations, reaches and simulations of an RQH run, as `rainette.Sites`.
+"""Stations, reaches and simulations of an RQH run, as `korrige.Sites`.
 
-The interpolated variable is the log specific discharge, ln(Q/A). The projection and the transform happen here, outside rainette.
+The interpolated variable is the log specific discharge, ln(Q/A). The projection and the transform happen here, outside korrige.
 
 The preparation follows `pyhydroclim.rqh.ConfigurableInterpolationPipeline`:
 
@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 from pyproj import Transformer
 
-from rainette import Sites
+from korrige import Sites
 
 FILL_THRESHOLD = 1e5
 

@@ -1,4 +1,4 @@
-"""rainette: statistical interpolation of observations, with or without a background field."""
+"""korrige: statistical interpolation of observations, with or without a background field."""
 
 from . import distances
 from .distances import DistanceMatrix

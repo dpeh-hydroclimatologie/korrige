@@ -7,8 +7,8 @@ import warnings
 import numpy as np
 import pytest
 
-from rainette import GeographicCoordinatesWarning, OptimalInterpolation, Sites, leave_one_out, scores
-from rainette.hydro import TopKriging, bounding_box
+from korrige import GeographicCoordinatesWarning, OptimalInterpolation, Sites, leave_one_out, scores
+from korrige.hydro import TopKriging, bounding_box
 
 
 def temperature_field(n_stations: int = 60, n_targets: int = 100, n_days: int = 80, seed: int = 0):
@@ -26,7 +26,7 @@ def temperature_field(n_stations: int = 60, n_targets: int = 100, n_days: int = 
 
 
 def test_core_does_not_import_the_hydrological_layer():
-    code = "import sys, rainette; print([m for m in sys.modules if m.startswith('rainette.hydro')])"
+    code = "import sys, korrige; print([m for m in sys.modules if m.startswith('korrige.hydro')])"
     assert subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip() == "[]"
 
 

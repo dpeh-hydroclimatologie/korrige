@@ -3,11 +3,11 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from rainette import Background, NearestNeighbours, OptimalInterpolation, OrdinaryKriging, Sites, leave_one_out, scores
-from rainette.distances import euclidean, gower, gower_ranges, median_distance, weighted_sum
-from rainette.hydro import TopKriging, bounding_box
-from rainette.hydro import scores as hydro_scores
-from rainette.methods.kriging import krige, ordinary_kriging_variogram
+from korrige import Background, NearestNeighbours, OptimalInterpolation, OrdinaryKriging, Sites, leave_one_out, scores
+from korrige.distances import euclidean, gower, gower_ranges, median_distance, weighted_sum
+from korrige.hydro import TopKriging, bounding_box
+from korrige.hydro import scores as hydro_scores
+from korrige.methods.kriging import krige, ordinary_kriging_variogram
 
 
 def split(network, k=0):

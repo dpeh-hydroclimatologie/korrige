@@ -1,7 +1,7 @@
 import marimo
 
 __generated_with = "0.25.1"
-app = marimo.App(width="medium", app_title="Présentation de rainette")
+app = marimo.App(width="medium", app_title="Présentation de korrige")
 
 
 @app.cell(hide_code=True)
@@ -13,9 +13,9 @@ def _():
     import polars as pl
     import altair as alt
 
-    import rainette
-    from rainette import distances, hydro
-    from rainette.methods.optimal import ecf
+    import korrige
+    from korrige import distances, hydro
+    from korrige.methods.optimal import ecf
 
     # Les données des graphiques passent au navigateur en fichiers JSON séparés, hors de la spécification Vega
     from marimo._plugins.ui._impl.charts.altair_transformer import register_transformers
@@ -25,7 +25,7 @@ def _():
     INK, MUTED, RULE, ACCENT = "#0b0b0b", "#898781", "#c3c2b7", "#2a78d6"
 
 
-    @alt.theme.register("rainette", enable=True)
+    @alt.theme.register("korrige", enable=True)
     def _theme():
         return alt.theme.ThemeConfig({
             "config": {
@@ -54,7 +54,7 @@ def _():
         distances,
         diverging,
         hydro,
-        rainette,
+        korrige,
         mo,
         np,
         num,
@@ -66,17 +66,17 @@ def _():
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    # rainette
+    # korrige
 
-    rainette interpole des observations vers des sites sans mesure, avec ou sans champ de fond. Cette présentation l'applique au débit journalier des tronçons sans station : il interpole l'erreur d'un modèle hydrologique observée aux stations, ou le débit observé lui-même. Il réunit l'interpolation optimale de la chaîne RQH, dont il reproduit les sorties, et les méthodes de comparaison de Lachance-Cloutier et al. (2017). Une validation croisée commune compare les méthodes.
+    korrige interpole des observations vers des sites sans mesure, avec ou sans champ de fond. Cette présentation l'applique au débit journalier des tronçons sans station : il interpole l'erreur d'un modèle hydrologique observée aux stations, ou le débit observé lui-même. Il réunit l'interpolation optimale de la chaîne RQH, dont il reproduit les sorties, et les méthodes de comparaison de Lachance-Cloutier et al. (2017). Une validation croisée commune compare les méthodes.
 
-    Le noyau `rainette` interpole les valeurs qu'il reçoit, et la couche `rainette.hydro` ajoute ce qui dépend des bassins versants. Ici, les valeurs sont le logarithme du débit spécifique, $z = \ln(Q/A)$, où $A$ est l'aire drainée, calculé avant l'appel au paquet. L'écart $d = z^o - z^s = \ln(Q^o/Q^s)$ entre l'observation et la simulation mesure l'erreur du modèle à une station.
+    Le noyau `korrige` interpole les valeurs qu'il reçoit, et la couche `korrige.hydro` ajoute ce qui dépend des bassins versants. Ici, les valeurs sont le logarithme du débit spécifique, $z = \ln(Q/A)$, où $A$ est l'aire drainée, calculé avant l'appel au paquet. L'écart $d = z^o - z^s = \ln(Q^o/Q^s)$ entre l'observation et la simulation mesure l'erreur du modèle à une station.
     """)
     return
 
 
 @app.cell(hide_code=True)
-def _(rainette, np, pl):
+def _(korrige, np, pl):
     # Rivière fictive de 500 km le long de l'axe x, avec deux affluents jaugés hors de l'axe
     rng = np.random.default_rng(7)
     n_days = 365
@@ -95,7 +95,7 @@ def _(rainette, np, pl):
 
 
     def attributes(area, elevation, forest):
-        # rainette attend une table pandas
+        # korrige attend une table pandas
         return pl.DataFrame({"log_drainage_area": np.log(area), "mean_elevation_m": elevation, "f_forest": forest}).to_pandas()
 
 
@@ -112,7 +112,7 @@ def _(rainette, np, pl):
     _z_obs[rng.uniform(size=_z_obs.shape) < missing] = np.nan
     names = [f"S{i + 1}" for i in range(len(station_x))]
     _area = np.concatenate([drainage_area(main_x), trib_area])
-    stations = rainette.Sites(
+    stations = korrige.Sites(
         ids=np.array(names),
         x=station_x,
         y=np.concatenate([np.zeros(len(main_x)), trib_y]),
@@ -121,7 +121,7 @@ def _(rainette, np, pl):
         background=_z_bg,
         table=attributes(_area, np.concatenate([600 - main_x, [250.0, 280.0]]), np.concatenate([0.8 - 0.0008 * main_x, [0.3, 0.35]])),
     )
-    reaches = rainette.Sites(
+    reaches = korrige.Sites(
         ids=np.array([f"T{i:03d}" for i in range(len(x_reach))]),
         x=x_reach,
         y=np.zeros(len(x_reach)),
@@ -561,7 +561,7 @@ def _(mo):
 
     ### Corrélation entre stations
 
-    Les tronçons n'ont pas d'observation. On ne peut donc pas estimer la corrélation de chaque paire de sites. On suppose qu'elle dépend seulement de la distance $h$ entre les deux sites, par une fonction $\rho(h)$ de portée $L$. rainette propose deux formes.
+    Les tronçons n'ont pas d'observation. On ne peut donc pas estimer la corrélation de chaque paire de sites. On suppose qu'elle dépend seulement de la distance $h$ entre les deux sites, par une fonction $\rho(h)$ de portée $L$. korrige propose deux formes.
 
     - SOAR, la forme de l'article, $\rho(h) = (1 + h/L)\,e^{-h/L}$.
     - Exponentielle, la forme de la chaîne RQH, $\rho(h) = e^{-h/L}$.
@@ -592,7 +592,7 @@ def _(distances, gower_columns, stations):
 
 
 @app.cell(hide_code=True)
-def _(distance_options, distances, rainette, np, stations, warnings):
+def _(distance_options, distances, korrige, np, stations, warnings):
     # Distances entre stations divisées par leur médiane, pour que la portée ait la même échelle avec toutes les distances
     distance_keys = {"centroïdes": "h_c", "boîte-bornante": "h_b", "Gower": "h_g", "somme, centroïdes et Gower": "h_s"}
     scaled_distance = {k: distance_options[k](stations, stations) / distances.median_distance(distance_options[k], stations) for k in distance_keys}
@@ -601,7 +601,7 @@ def _(distance_options, distances, rainette, np, stations, warnings):
         warnings.simplefilter("ignore")
         for _k, _f in distance_options.items():
             for _form in ("soar", "exponential"):
-                _l = rainette.OptimalInterpolation(distance=_f, ecf_form=_form).fit(stations).ecf_params_["l"]
+                _l = korrige.OptimalInterpolation(distance=_f, ecf_form=_form).fit(stations).ecf_params_["l"]
                 fitted_scaled_range[(_k, _form)] = _l / distances.median_distance(_f, stations)
 
     # Corrélation empirique des écarts, sur les jours communs à chaque paire de stations
@@ -722,7 +722,7 @@ def _(
 
 @app.cell(hide_code=True)
 def _(
-    rainette,
+    korrige,
     names,
     np,
     pl,
@@ -735,14 +735,14 @@ def _(
     # Interpolation optimale de la chaîne RQH, ajustée sur les stations, calculée pour chaque combinaison du formulaire
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        _base = rainette.OptimalInterpolation(ecf_form="exponential").fit(stations)
+        _base = korrige.OptimalInterpolation(ecf_form="exponential").fit(stations)
     weights_setup = {"l": _base.ecf_params_["l"], "sigma_b": _base.sigma2_b_ ** 0.5, "ratio": _base.ratio_var_bg}
     _dep = stations.departures()
     full_days = np.flatnonzero(np.isfinite(_dep).all(axis=0))
     _w_rows, _v_rows = [], []
     for _constraint in ("simple", "ordinary"):
         for _k in (0, 3, 5):
-            _m = rainette.OptimalInterpolation(ecf_form="exponential", ecf_params={"r0": 1.0, "l": weights_setup["l"]}, constraint=_constraint, n_neighbours=_k or None).fit(stations)
+            _m = korrige.OptimalInterpolation(ecf_form="exponential", ecf_params={"r0": 1.0, "l": weights_setup["l"]}, constraint=_constraint, n_neighbours=_k or None).fit(stations)
             for _removed in ["aucune", *names]:
                 _config = f"{_constraint}|{_k}|{_removed}"
                 _w, _v = _m.weights(stations, reaches, valid=np.array(names) != _removed)
@@ -919,7 +919,7 @@ def _(mo):
     - `field="value"` interpole $z$ observé, avec $m = 0$, sans le modèle hydrologique. Les méthodes de comparaison de l'article fonctionnent ainsi.
     - `field="departure"` interpole l'erreur du modèle, avec $m$ égal à la simulation.
 
-    Le paquet contient cinq méthodes. Quatre sont dans le noyau, et le top-kriging, qui dépend de l'aire des bassins, est dans `rainette.hydro`.
+    Le paquet contient cinq méthodes. Quatre sont dans le noyau, et le top-kriging, qui dépend de l'aire des bassins, est dans `korrige.hydro`.
 
     - `Background` (HM dans l'article) rend la simulation, avec des poids nuls. Il sert de référence.
     - `NearestNeighbours` (3NN, équation 5) fait la moyenne des $n$ stations observées les plus proches, avec des poids $1/n$, ou $1/h^p$ si `weighting="inverse_distance"`.
@@ -933,24 +933,24 @@ def _(mo):
 
 
 @app.cell
-def _(combined, hydro, rainette):
+def _(combined, hydro, korrige):
     def strategies():
         return [
-            rainette.Background(label="HM"),
-            rainette.NearestNeighbours(3, label="3NN"),
-            rainette.OrdinaryKriging(5, label="OK"),
+            korrige.Background(label="HM"),
+            korrige.NearestNeighbours(3, label="3NN"),
+            korrige.OrdinaryKriging(5, label="OK"),
             hydro.TopKriging(5, label="TK"),
-            rainette.OptimalInterpolation(label="SI article"),
-            rainette.OptimalInterpolation(distance=hydro.bounding_box, ecf_form="exponential", ratio_var_bg=0.15, r0_bounds=(0.4, 0.95), l_bounds=(20.0, 1000.0), hmax_divider=3.0, label="SI RQH 2026-10"),
-            rainette.OrdinaryKriging(5, field="departure", constraint="simple", label="OK erreur simple"),
-            rainette.OptimalInterpolation(distance=combined, ecf_form="exponential", label="SI distance et Gower"),
+            korrige.OptimalInterpolation(label="SI article"),
+            korrige.OptimalInterpolation(distance=hydro.bounding_box, ecf_form="exponential", ratio_var_bg=0.15, r0_bounds=(0.4, 0.95), l_bounds=(20.0, 1000.0), hmax_divider=3.0, label="SI RQH 2026-10"),
+            korrige.OrdinaryKriging(5, field="departure", constraint="simple", label="OK erreur simple"),
+            korrige.OptimalInterpolation(distance=combined, ecf_form="exponential", label="SI distance et Gower"),
         ]
 
     return (strategies,)
 
 
 @app.cell
-def _(rainette, mo, reaches, stations, strategies, warnings):
+def _(korrige, mo, reaches, stations, strategies, warnings):
     # La validation croisée prend environ une minute. Le cache sur disque la rend immédiate aux ouvertures suivantes, tant que le code et les données ne changent pas.
     shown_methods = ["3NN", "OK", "TK", "SI RQH 2026-10"]
     def _summary(m):
@@ -965,7 +965,7 @@ def _(rainette, mo, reaches, stations, strategies, warnings):
     def _validate():
         fitted = strategies()
         return (
-            {m.name: rainette.leave_one_out(m, stations) for m in fitted},
+            {m.name: korrige.leave_one_out(m, stations) for m in fitted},
             {m.name: m.predict(stations, reaches).value for m in fitted},
             {m.name: _summary(m) for m in fitted},
             {m.name: m.weights(stations, reaches)[0] for m in fitted if m.name in shown_methods},
@@ -1084,7 +1084,7 @@ def _(mo):
     Pour une méthode `m`, la comparaison tient en quatre appels.
 
     ```python
-    result = rainette.leave_one_out(m, stations)
+    result = korrige.leave_one_out(m, stations)
     prediction = m.predict(stations, reaches)
     hydro.scores(result, inverse=np.exp)
     w, variance = m.weights(stations, reaches)
@@ -1092,7 +1092,7 @@ def _(mo):
 
     - `leave_one_out` ajuste `m` par `fit` sur toutes les stations et tous les jours, puis estime chaque station sans elle.
     - `predict` estime $z$ aux tronçons, jour par jour, avec les stations observées ce jour-là. Les stations, la période et les cibles peuvent différer de celles de `fit`. On peut ainsi corriger une autre simulation, une autre période ou d'autres sites. `prediction.value` a la forme (tronçons, jours). `prediction.error_var` donne la variance de l'erreur d'estimation, pour les méthodes qui la calculent.
-    - `hydro.scores` calcule le KGE', le NSE et la couverture par station. `inverse=np.exp` revient au débit spécifique. `rainette.scores` donne le biais, les erreurs quadratique et absolue, la corrélation et la couverture sur les valeurs telles qu'interpolées.
+    - `hydro.scores` calcule le KGE', le NSE et la couverture par station. `inverse=np.exp` revient au débit spécifique. `korrige.scores` donne le biais, les erreurs quadratique et absolue, la corrélation et la couverture sur les valeurs telles qu'interpolées.
     - `weights` rend le poids de chaque station pour chaque tronçon. L'argument `valid` désigne les stations observées.
 
     ## Stations du RQH
