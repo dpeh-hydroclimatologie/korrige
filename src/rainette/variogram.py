@@ -58,7 +58,7 @@ def equal_count_classes(distances: np.ndarray, values: np.ndarray, n_classes: in
 
 
 def binned_variogram(distances: np.ndarray, departures: np.ndarray, n_bins: int, hmax_divider: float) -> tuple[np.ndarray, np.ndarray]:
-    """Empirical variogram of the departures, classes of equal width (method of the RQH chain, `LachanceCloutierInterpolator`).
+    """Empirical variogram of the departures, classes of equal width (method of `LachanceCloutierInterpolator`).
 
     For a station pair and a day, gamma is half the squared difference of the two departures. Classes run from 0 to the largest station distance divided by `hmax_divider`; farther pairs go to the last class. In each class, gamma is the mean over pairs and days where both departures exist. An empty class gives NaN.
     """
@@ -84,7 +84,7 @@ def binned_variogram(distances: np.ndarray, departures: np.ndarray, n_bins: int,
 def minimize_on_grid(objective: Callable[[tuple[float, float]], float], r0_bounds: tuple[float, float], l_bounds: tuple[float, float], grid: tuple[int, int] = (23, 41)) -> dict[str, float]:
     """Minimises the objective over (r0, l): coarse grid, then L-BFGS-B with l in log.
 
-    r0 lies between 0 and 1 and l in tens of km. Optimised as is, the finite differences of L-BFGS-B see an almost flat slope along l. In log, both parameters have comparable scales. The grid guarantees a good starting point even when the objective is flat in one direction. If the optimiser fails, the best grid point is kept.
+    r0 lies between 0 and 1 while l is a distance, often orders of magnitude larger. Optimised as is, the finite differences of L-BFGS-B see an almost flat slope along l. In log, both parameters have comparable scales. The grid guarantees a good starting point even when the objective is flat in one direction. If the optimiser fails, the best grid point is kept.
     """
     log_l_bounds = (np.log(l_bounds[0]), np.log(l_bounds[1]))
     grid_r0 = np.linspace(*r0_bounds, grid[0])

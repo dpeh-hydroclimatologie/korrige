@@ -2673,10 +2673,6 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
-meandre = [
-    { name = "duckdb" },
-    { name = "pyarrow" },
-]
 notebooks = [
     { name = "altair", extra = ["all"] },
     { name = "lets-plot" },
@@ -2685,9 +2681,11 @@ notebooks = [
     { name = "pyarrow" },
     { name = "pydantic-ai" },
 ]
-rqh = [
+scripts = [
     { name = "dask" },
+    { name = "duckdb" },
     { name = "netcdf4" },
+    { name = "pyarrow" },
     { name = "pyproj" },
     { name = "xarray" },
     { name = "zarr" },
@@ -2696,23 +2694,23 @@ rqh = [
 [package.metadata]
 requires-dist = [
     { name = "altair", extras = ["all"], marker = "extra == 'notebooks'", specifier = ">=6.3.0" },
-    { name = "dask", marker = "extra == 'rqh'" },
-    { name = "duckdb", marker = "extra == 'meandre'" },
+    { name = "dask", marker = "extra == 'scripts'" },
+    { name = "duckdb", marker = "extra == 'scripts'" },
     { name = "lets-plot", marker = "extra == 'notebooks'" },
     { name = "marimo", marker = "extra == 'notebooks'" },
-    { name = "netcdf4", marker = "extra == 'rqh'" },
+    { name = "netcdf4", marker = "extra == 'scripts'" },
     { name = "numpy" },
     { name = "pandas" },
     { name = "polars", marker = "extra == 'notebooks'" },
-    { name = "pyarrow", marker = "extra == 'meandre'" },
     { name = "pyarrow", marker = "extra == 'notebooks'" },
+    { name = "pyarrow", marker = "extra == 'scripts'" },
     { name = "pydantic-ai", marker = "extra == 'notebooks'", specifier = ">=2.71.0" },
-    { name = "pyproj", marker = "extra == 'rqh'" },
+    { name = "pyproj", marker = "extra == 'scripts'" },
     { name = "scipy" },
-    { name = "xarray", marker = "extra == 'rqh'" },
-    { name = "zarr", marker = "extra == 'rqh'", specifier = ">=2.13,<3" },
+    { name = "xarray", marker = "extra == 'scripts'" },
+    { name = "zarr", marker = "extra == 'scripts'", specifier = ">=2.13,<3" },
 ]
-provides-extras = ["rqh", "meandre", "notebooks"]
+provides-extras = ["scripts", "notebooks"]
 
 [[package]]
 name = "referencing"

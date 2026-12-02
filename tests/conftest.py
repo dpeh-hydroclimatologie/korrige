@@ -23,7 +23,7 @@ def synthetic_network(n_stations: int = 30, n_days: int = 150, length_scale: flo
         "f_forest": rng.uniform(0.3, 0.9, n_stations),
         "geology": rng.choice(["a", "b"], n_stations),
     })
-    return Sites(ids=np.array([f"S{i:02d}" for i in range(n_stations)]), x=x, y=y, area=area, z_obs=z_obs, z_bg=z_bg, table=table)
+    return Sites(ids=np.array([f"S{i:02d}" for i in range(n_stations)]), x=x, y=y, area=area, obs=z_obs, background=z_bg, table=table)
 
 
 @pytest.fixture

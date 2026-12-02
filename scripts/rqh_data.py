@@ -1,4 +1,6 @@
-"""Stations, reaches and simulations of an RQH run, as `Sites`.
+"""Stations, reaches and simulations of an RQH run, as `rainette.Sites`.
+
+The interpolated variable is the log specific discharge, ln(Q/A). The projection and the transform happen here, outside rainette.
 
 The preparation follows `pyhydroclim.rqh.ConfigurableInterpolationPipeline`:
 
@@ -18,9 +20,23 @@ import numpy as np
 import pandas as pd
 from pyproj import Transformer
 
-from ..sites import Sites, log_specific_discharge
+from rainette import Sites
 
 FILL_THRESHOLD = 1e5
+
+
+def log_specific_discharge(discharge: np.ndarray, area: np.ndarray) -> np.ndarray:
+    """Log of the specific discharge, z = ln(Q/A) (equations 2 and 3 of Lachance-Cloutier et al., 2017). A zero, negative or missing discharge gives NaN."""
+    area = np.asarray(area, dtype=float).reshape(-1, *([1] * (np.ndim(discharge) - 1)))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        ratio = np.asarray(discharge, dtype=float) / area
+        return np.log(np.where(ratio > 0, ratio, np.nan))
+
+
+def discharge_from_log(z: np.ndarray, area: np.ndarray) -> np.ndarray:
+    """Discharge Q = A exp(z)."""
+    area = np.asarray(area, dtype=float).reshape(-1, *([1] * (np.ndim(z) - 1)))
+    return area * np.exp(z)
 
 
 def project_km(lon: np.ndarray, lat: np.ndarray, crs: str = "EPSG:32198") -> tuple[np.ndarray, np.ndarray]:
@@ -147,7 +163,7 @@ def load_stations(
         table = _join_attributes(table, attributes, np.log(area_station))
 
     index = np.flatnonzero(selected)
-    return Sites(ids=table["station_id"].to_numpy(dtype=object)[index], x=x[index], y=y[index], area=area_station[index], z_obs=z_obs[index], z_bg=z_bg[index], time=common, table=table.iloc[index])
+    return Sites(ids=table["station_id"].to_numpy(dtype=object)[index], x=x[index], y=y[index], area=area_station[index], obs=z_obs[index], background=z_bg[index], time=common, table=table.iloc[index])
 
 
 def load_reaches(
@@ -194,4 +210,4 @@ def load_reaches(
         table["shore"] = [shore_column[i] for i in index]
     if attributes is not None:
         table = _join_attributes(table, attributes, np.log(area[index]))
-    return Sites(ids=ids[index], x=x, y=y, area=area[index], z_bg=log_specific_discharge(q_bg, area[index]), time=np.asarray(time), table=table)
+    return Sites(ids=ids[index], x=x, y=y, area=area[index], background=log_specific_discharge(q_bg, area[index]), time=np.asarray(time), table=table)

@@ -1,4 +1,4 @@
-"""Methods without fitted parameters: simulation only and nearest neighbours."""
+"""Methods without fitted parameters: background only and nearest neighbours."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from .base import Field, LinearInterpolator, Solver, check_finite, nearest_valid
 
 
 class Background(LinearInterpolator):
-    """Hydrological simulation without correction (HM in Lachance-Cloutier et al., 2017). Every weight is zero. It is the baseline that measures what the observations add."""
+    """Background without correction (HM, the hydrological model, in Lachance-Cloutier et al., 2017). Every weight is zero. It is the baseline that measures what the observations add."""
 
     field: Field = "departure"
 
@@ -29,9 +29,9 @@ class Background(LinearInterpolator):
 class NearestNeighbours(LinearInterpolator):
     """Mean of the n nearest observed stations, day by day.
 
-    With `weighting="uniform"` and n = 3, this is the 3NN method of the article (equation 5), with the distance between catchment centroids. With `weighting="inverse_distance"`, each station weighs 1/d^power, as in Patil and Stieglitz (2012) for power = 1. With n = 1, the method transfers the specific discharge of the nearest station, which is the drainage-area ratio method.
+    With `weighting="uniform"` and n = 3, this is the 3NN method of the article (equation 5), with the distance between catchment centroids. With `weighting="inverse_distance"`, each station weighs 1/d^power, as in Patil and Stieglitz (2012) for power = 1. With n = 1, the method copies the value of the nearest station; on specific discharge, this is the drainage-area ratio method.
 
-    With a Gower distance, the neighbours are the most similar catchments rather than the nearest ones: this is regionalisation by physical similarity.
+    With a Gower distance, the neighbours are the most similar sites rather than the nearest ones, as in regionalisation by physical similarity.
     """
 
     def __init__(self, n_neighbours: int = 3, distance: Distance = euclidean, weighting: Literal["uniform", "inverse_distance"] = "uniform", power: float = 1.0, field: Field = "value", label: str | None = None):

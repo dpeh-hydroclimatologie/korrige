@@ -14,7 +14,7 @@ def _():
     import altair as alt
 
     import rainette
-    from rainette import distances
+    from rainette import distances, hydro
     from rainette.methods.optimal import ecf
 
     # Les données des graphiques passent au navigateur en fichiers JSON séparés, hors de la spécification Vega
@@ -53,6 +53,7 @@ def _():
         alt,
         distances,
         diverging,
+        hydro,
         rainette,
         mo,
         np,
@@ -67,9 +68,9 @@ def _(mo):
     mo.md(r"""
     # rainette
 
-    rainette estime le débit journalier des tronçons sans station. Il interpole l'erreur d'un modèle hydrologique observée aux stations, ou le débit observé lui-même. Il réunit l'interpolation optimale de la chaîne RQH, dont il reproduit les sorties, et les méthodes de comparaison de Lachance-Cloutier et al. (2017). Une validation croisée commune compare les méthodes.
+    rainette interpole des observations vers des sites sans mesure, avec ou sans champ de fond. Cette présentation l'applique au débit journalier des tronçons sans station : il interpole l'erreur d'un modèle hydrologique observée aux stations, ou le débit observé lui-même. Il réunit l'interpolation optimale de la chaîne RQH, dont il reproduit les sorties, et les méthodes de comparaison de Lachance-Cloutier et al. (2017). Une validation croisée commune compare les méthodes.
 
-    Les méthodes travaillent sur le logarithme du débit spécifique, $z = \ln(Q/A)$, où $A$ est l'aire drainée. L'écart $d = z^o - z^s = \ln(Q^o/Q^s)$ entre l'observation et la simulation mesure l'erreur du modèle à une station.
+    Le noyau `rainette` interpole les valeurs qu'il reçoit, et la couche `rainette.hydro` ajoute ce qui dépend des bassins versants. Ici, les valeurs sont le logarithme du débit spécifique, $z = \ln(Q/A)$, où $A$ est l'aire drainée, calculé avant l'appel au paquet. L'écart $d = z^o - z^s = \ln(Q^o/Q^s)$ entre l'observation et la simulation mesure l'erreur du modèle à une station.
     """)
     return
 
@@ -116,8 +117,8 @@ def _(rainette, np, pl):
         x=station_x,
         y=np.concatenate([np.zeros(len(main_x)), trib_y]),
         area=_area,
-        z_obs=_z_obs,
-        z_bg=_z_bg,
+        obs=_z_obs,
+        background=_z_bg,
         table=attributes(_area, np.concatenate([600 - main_x, [250.0, 280.0]]), np.concatenate([0.8 - 0.0008 * main_x, [0.3, 0.35]])),
     )
     reaches = rainette.Sites(
@@ -125,7 +126,7 @@ def _(rainette, np, pl):
         x=x_reach,
         y=np.zeros(len(x_reach)),
         area=drainage_area(x_reach),
-        z_bg=simulation(x_reach),
+        background=simulation(x_reach),
         table=attributes(drainage_area(x_reach), 600 - x_reach, 0.8 - 0.0008 * x_reach),
     )
     gower_columns = ("log_drainage_area", "mean_elevation_m", "f_forest")
@@ -177,7 +178,7 @@ def _(
     Les affluents sont plus bas et moins boisés que la rivière à la même position. La distance de Gower utilise ces attributs.
     """),
         mo.ui.table(
-            pl.DataFrame({"station": names, "x (km)": stations.x, "y (km)": stations.y, "aire (km²)": stations.area, "jours observés": np.isfinite(stations.z_obs).sum(axis=1)})
+            pl.DataFrame({"station": names, "x (km)": stations.x, "y (km)": stations.y, "aire (km²)": stations.area, "jours observés": np.isfinite(stations.obs).sum(axis=1)})
             .hstack(pl.from_pandas(stations.table.drop(columns="log_drainage_area")))
             .with_columns(pl.col(pl.Float64).round(2)),
             selection=None,
@@ -586,7 +587,7 @@ def _(distances, gower_columns, stations):
     # Les étendues de Gower et les médianes de la somme se calculent une fois, sur les stations
     gower = distances.gower(distances.gower_ranges(stations.table, gower_columns))
     combined = distances.weighted_sum([distances.euclidean, gower], [distances.median_distance(distances.euclidean, stations), distances.median_distance(gower, stations)])
-    distance_options = {"centroïdes": distances.euclidean, "boîte-bornante": distances.bounding_box, "Gower": gower, "somme, centroïdes et Gower": combined}
+    distance_options = {"centroïdes": distances.euclidean, "boîte-bornante": hydro.bounding_box, "Gower": gower, "somme, centroïdes et Gower": combined}
     return combined, distance_options
 
 
@@ -918,12 +919,12 @@ def _(mo):
     - `field="value"` interpole $z$ observé, avec $m = 0$, sans le modèle hydrologique. Les méthodes de comparaison de l'article fonctionnent ainsi.
     - `field="departure"` interpole l'erreur du modèle, avec $m$ égal à la simulation.
 
-    Le paquet contient cinq méthodes.
+    Le paquet contient cinq méthodes. Quatre sont dans le noyau, et le top-kriging, qui dépend de l'aire des bassins, est dans `rainette.hydro`.
 
     - `Background` (HM dans l'article) rend la simulation, avec des poids nuls. Il sert de référence.
     - `NearestNeighbours` (3NN, équation 5) fait la moyenne des $n$ stations observées les plus proches, avec des poids $1/n$, ou $1/h^p$ si `weighting="inverse_distance"`.
     - `OrdinaryKriging` (OK, équations 6 à 12) résout le système de la forme ordinaire sur les 5 stations voisines. Sa covariance vient du variogramme $\gamma(h) = c + a\,(1 - e^{-h/b})$, ajusté sur tous les jours après division de chaque jour par sa variance. L'erreur de mesure vaut 0,01, comme dans l'article.
-    - `TopKriging` (TK, équations 13 et 14) résout le même système. La covariance entre deux bassins intègre un variogramme ponctuel sur leurs surfaces, si bien que deux bassins emboîtés sont plus corrélés que deux bassins voisins à la même distance. Chaque bassin est un carré d'aire $A$ centré sur son centroïde.
+    - `hydro.TopKriging` (TK, équations 13 et 14) résout le même système. La covariance entre deux bassins intègre un variogramme ponctuel sur leurs surfaces, si bien que deux bassins emboîtés sont plus corrélés que deux bassins voisins à la même distance. Chaque bassin est un carré d'aire $A$ centré sur son centroïde.
     - `OptimalInterpolation` (SI, équations 15 à 18) fait le calcul de la section précédente.
 
     Chaque méthode reçoit une distance à sa construction. La distance est une fonction `distance(a, b)` qui rend la matrice numpy entre deux ensembles de sites. `DistanceMatrix(matrice, identifiants)` accepte une matrice précalculée, par exemple avec scipy, nuee ou un calcul le long du réseau.
@@ -932,15 +933,15 @@ def _(mo):
 
 
 @app.cell
-def _(combined, distances, rainette):
+def _(combined, hydro, rainette):
     def strategies():
         return [
             rainette.Background(label="HM"),
             rainette.NearestNeighbours(3, label="3NN"),
             rainette.OrdinaryKriging(5, label="OK"),
-            rainette.TopKriging(5, label="TK"),
+            hydro.TopKriging(5, label="TK"),
             rainette.OptimalInterpolation(label="SI article"),
-            rainette.OptimalInterpolation(distance=distances.bounding_box, ecf_form="exponential", ratio_var_bg=0.15, r0_bounds=(0.4, 0.95), l_bounds=(20.0, 1000.0), hmax_divider=3.0, label="SI RQH 2026-10"),
+            rainette.OptimalInterpolation(distance=hydro.bounding_box, ecf_form="exponential", ratio_var_bg=0.15, r0_bounds=(0.4, 0.95), l_bounds=(20.0, 1000.0), hmax_divider=3.0, label="SI RQH 2026-10"),
             rainette.OrdinaryKriging(5, field="departure", constraint="simple", label="OK erreur simple"),
             rainette.OptimalInterpolation(distance=combined, ecf_form="exponential", label="SI distance et Gower"),
         ]
@@ -965,7 +966,7 @@ def _(rainette, mo, reaches, stations, strategies, warnings):
         fitted = strategies()
         return (
             {m.name: rainette.leave_one_out(m, stations) for m in fitted},
-            {m.name: m.predict(stations, reaches).z for m in fitted},
+            {m.name: m.predict(stations, reaches).value for m in fitted},
             {m.name: _summary(m) for m in fitted},
             {m.name: m.weights(stations, reaches)[0] for m in fitted if m.name in shown_methods},
         )
@@ -1037,7 +1038,7 @@ def _(mo, num, shown_weights):
 @app.cell(hide_code=True)
 def _(
     fitted_params,
-    rainette,
+    hydro,
     loo,
     mo,
     np,
@@ -1047,14 +1048,14 @@ def _(
     reaches,
     true_error_reach,
 ):
-    _truth = reaches.z_bg + true_error_reach
+    _truth = reaches.background + true_error_reach
     _rows = []
     for _name, _result in loo.items():
-        _s = pl.from_pandas(rainette.scores(_result, min_days=100))
+        _s = pl.from_pandas(hydro.scores(_result, inverse=np.exp, min_days=100))
         _rows.append({
             "méthode": _name,
             "KGE' médian": _s["kge_prime"].median(),
-            "NSE log médian": _s["nse_log"].median(),
+            "NSE log médian": _s["nse_transformed"].median(),
             "couverture 90 % médiane": _s["coverage_90"].median(),
             "écart quadratique aux tronçons": float(np.sqrt(np.nanmean((reach_z[_name] - _truth) ** 2))),
             "paramètres estimés par fit": fitted_params[_name],
@@ -1085,13 +1086,13 @@ def _(mo):
     ```python
     result = rainette.leave_one_out(m, stations)
     prediction = m.predict(stations, reaches)
-    rainette.scores(result)
+    hydro.scores(result, inverse=np.exp)
     w, variance = m.weights(stations, reaches)
     ```
 
     - `leave_one_out` ajuste `m` par `fit` sur toutes les stations et tous les jours, puis estime chaque station sans elle.
-    - `predict` estime $z$ aux tronçons, jour par jour, avec les stations observées ce jour-là. Les stations, la période et les cibles peuvent différer de celles de `fit`. On peut ainsi corriger une autre simulation, une autre période ou d'autres sites. `prediction.z` a la forme (tronçons, jours). `prediction.error_var` donne la variance de l'erreur d'estimation, pour les méthodes qui la calculent.
-    - `scores` calcule le KGE', le NSE et la couverture par station.
+    - `predict` estime $z$ aux tronçons, jour par jour, avec les stations observées ce jour-là. Les stations, la période et les cibles peuvent différer de celles de `fit`. On peut ainsi corriger une autre simulation, une autre période ou d'autres sites. `prediction.value` a la forme (tronçons, jours). `prediction.error_var` donne la variance de l'erreur d'estimation, pour les méthodes qui la calculent.
+    - `hydro.scores` calcule le KGE', le NSE et la couverture par station. `inverse=np.exp` revient au débit spécifique. `rainette.scores` donne le biais, les erreurs quadratique et absolue, la corrélation et la couverture sur les valeurs telles qu'interpolées.
     - `weights` rend le poids de chaque station pour chaque tronçon. L'argument `valid` désigne les stations observées.
 
     ## Stations du RQH

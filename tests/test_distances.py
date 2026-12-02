@@ -5,11 +5,12 @@ import pandas as pd
 import pytest
 
 from rainette import DistanceMatrix, OptimalInterpolation, Sites, leave_one_out
-from rainette.distances import bounding_box, describe, euclidean, gower, gower_ranges, median_distance, weighted_sum
+from rainette.distances import describe, euclidean, gower, gower_ranges, median_distance, weighted_sum
+from rainette.hydro import bounding_box
 
 
 def sites(x, y, area, table=None, ids=None):
-    return Sites(ids=np.arange(len(x)) if ids is None else np.asarray(ids), x=np.asarray(x, float), y=np.asarray(y, float), area=np.asarray(area, float), table=table)
+    return Sites(ids=np.arange(len(x)) if ids is None else np.asarray(ids), x=np.asarray(x, float), y=np.asarray(y, float), area=np.asarray(area, float), table=table, check_coordinates=False)
 
 
 def test_euclidean_is_symmetric_with_zero_diagonal(network):
@@ -83,7 +84,7 @@ def test_distance_matrix_looks_up_by_identifier(network):
 def test_precomputed_distance_gives_the_same_cross_validation(network):
     direct = leave_one_out(OptimalInterpolation(distance=bounding_box), network)
     precomputed = leave_one_out(OptimalInterpolation(distance=DistanceMatrix.from_distance(bounding_box, network)), network)
-    assert np.allclose(direct.z_pred, precomputed.z_pred)
+    assert np.allclose(direct.value, precomputed.value)
 
 
 def test_site_table_is_matched_by_position_not_by_index():

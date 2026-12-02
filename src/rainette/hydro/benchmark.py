@@ -9,9 +9,11 @@ from __future__ import annotations
 
 from functools import partial
 
-from .distances import DEFAULT_GOWER_COLUMNS, bounding_box, euclidean, gower, gower_ranges, median_distance, weighted_sum
-from .methods import Background, Interpolator, NearestNeighbours, OptimalInterpolation, OrdinaryKriging, TopKriging
-from .sites import Sites
+from ..distances import euclidean, gower, gower_ranges, median_distance, weighted_sum
+from ..methods import Background, Interpolator, NearestNeighbours, OptimalInterpolation, OrdinaryKriging
+from ..sites import Sites
+from .distances import DEFAULT_GOWER_COLUMNS, bounding_box
+from .topkriging import TopKriging
 
 GAUGE_COLUMNS = ("x_gauge", "y_gauge")
 

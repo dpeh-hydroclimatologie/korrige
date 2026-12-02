@@ -3,8 +3,10 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from rainette import Background, NearestNeighbours, OptimalInterpolation, OrdinaryKriging, Sites, TopKriging, leave_one_out, scores
-from rainette.distances import bounding_box, euclidean, gower, gower_ranges, median_distance, weighted_sum
+from rainette import Background, NearestNeighbours, OptimalInterpolation, OrdinaryKriging, Sites, leave_one_out, scores
+from rainette.distances import euclidean, gower, gower_ranges, median_distance, weighted_sum
+from rainette.hydro import TopKriging, bounding_box
+from rainette.hydro import scores as hydro_scores
 from rainette.methods.kriging import krige, ordinary_kriging_variogram
 
 
@@ -47,16 +49,16 @@ def test_nearest_neighbour_copies_closest_station(network):
     train, target = split(network)
     nearest = np.argmin(np.hypot(train.x - target.x[0], train.y - target.y[0]))
     pred = NearestNeighbours(1).fit(train).predict(train, target)
-    ok = np.isfinite(train.z_obs[nearest])
-    assert np.allclose(pred.z[0, ok], train.z_obs[nearest, ok])
+    ok = np.isfinite(train.obs[nearest])
+    assert np.allclose(pred.value[0, ok], train.obs[nearest, ok])
 
 
 def test_inverse_distance_gives_all_weight_to_coincident_station(network):
     train, _ = split(network)
     target = train.subset([3]).drop_observations()
     pred = NearestNeighbours(3, weighting="inverse_distance").fit(train).predict(train, target)
-    ok = np.isfinite(train.z_obs[3])
-    assert np.allclose(pred.z[0, ok], train.z_obs[3, ok])
+    ok = np.isfinite(train.obs[3])
+    assert np.allclose(pred.value[0, ok], train.obs[3, ok])
 
 
 @pytest.mark.parametrize("method", [OrdinaryKriging(), OrdinaryKriging(n_neighbours=None), TopKriging(n_points=3), OptimalInterpolation(constraint="ordinary", n_neighbours=5)])
@@ -85,39 +87,39 @@ def test_weights_leave_out_unobserved_stations(network):
 
 
 def test_weights_give_the_prediction(network):
-    full = replace(network, z_obs=np.nan_to_num(network.z_obs, nan=-4.0))
+    full = replace(network, obs=np.nan_to_num(network.obs, nan=-4.0))
     targets = network.subset([0, 5]).drop_observations()
     for method in (OptimalInterpolation(), OrdinaryKriging(field="departure"), NearestNeighbours(3), TopKriging(n_points=3, point_variogram={"a": 0.01, "b": 0.5, "c": 100.0, "d": 1.0})):
         method.fit(full)
         w, _ = method.weights(full, targets)
-        field = full.departures() if method.field == "departure" else full.z_obs
-        offset = targets.z_bg if method.field == "departure" else 0.0
-        assert np.allclose(method.predict(full, targets).z, offset + w @ field), method
+        field = full.departures() if method.field == "departure" else full.obs
+        offset = targets.background if method.field == "departure" else 0.0
+        assert np.allclose(method.predict(full, targets).value, offset + w @ field), method
 
 
 def test_departure_field_falls_back_to_background_without_stations(network):
-    z_obs = network.z_obs.copy()
-    z_obs[:, 0] = np.nan
-    train, target = split(replace(network, z_obs=z_obs))
+    obs = network.obs.copy()
+    obs[:, 0] = np.nan
+    train, target = split(replace(network, obs=obs))
     for method in (NearestNeighbours(3, field="departure"), OptimalInterpolation(), OrdinaryKriging(field="departure")):
         pred = method.fit(train).predict(train, target)
-        assert np.isclose(pred.z[0, 0], target.z_bg[0, 0])
+        assert np.isclose(pred.value[0, 0], target.background[0, 0])
 
 
 def test_value_field_is_missing_without_stations(network):
-    z_obs = network.z_obs.copy()
-    z_obs[:, 0] = np.nan
-    train, target = split(replace(network, z_obs=z_obs))
+    obs = network.obs.copy()
+    obs[:, 0] = np.nan
+    train, target = split(replace(network, obs=obs))
     pred = NearestNeighbours(3).fit(train).predict(train, target)
-    assert np.isnan(pred.z[0, 0])
+    assert np.isnan(pred.value[0, 0])
 
 
 def test_optimal_interpolation_trusts_coincident_station_with_small_ratio(network):
     train, _ = split(network)
     target = train.subset([5]).drop_observations()
     pred = OptimalInterpolation(ratio_var_bg=1e-6, ecf_params={"r0": 0.9, "l": 80.0}).fit(train).predict(train, target)
-    ok = np.isfinite(train.z_obs[5])
-    assert np.allclose(pred.z[0, ok], train.z_obs[5, ok], atol=1e-4)
+    ok = np.isfinite(train.obs[5])
+    assert np.allclose(pred.value[0, ok], train.obs[5, ok], atol=1e-4)
 
 
 def test_topkriging_regularized_variogram_is_symmetric_and_zero_for_identical_basins(network):
@@ -128,10 +130,10 @@ def test_topkriging_regularized_variogram_is_symmetric_and_zero_for_identical_ba
 
 
 def test_methods_improve_on_background_for_a_correlated_error(network):
-    background = scores(leave_one_out(Background(), network), min_days=30)["nse_log"].median()
+    background = hydro_scores(leave_one_out(Background(), network), inverse=np.exp, min_days=30)["nse_transformed"].median()
     for method in (OptimalInterpolation(), OptimalInterpolation(distance=bounding_box, ecf_form="exponential"), OrdinaryKriging(field="departure"), OrdinaryKriging(field="departure", constraint="simple"), NearestNeighbours(3, field="departure")):
-        result = scores(leave_one_out(method, network), min_days=30)
-        assert result["nse_log"].median() > background, method
+        result = hydro_scores(leave_one_out(method, network), inverse=np.exp, min_days=30)
+        assert result["nse_transformed"].median() > background, method
 
 
 def test_gower_and_combined_distances_run_in_optimal_interpolation(network):
@@ -139,12 +141,12 @@ def test_gower_and_combined_distances_run_in_optimal_interpolation(network):
     combined = weighted_sum([euclidean, g], [median_distance(euclidean, network), median_distance(g, network)])
     for distance in (g, combined):
         result = leave_one_out(OptimalInterpolation(distance=distance, ecf_form="exponential"), network)
-        assert np.isfinite(result.z_pred).all()
+        assert np.isfinite(result.value).all()
 
 
 def test_refit_leave_one_out_runs(network):
     result = leave_one_out(OptimalInterpolation(), network.subset(np.arange(12)), refit=True)
-    assert result.refit and np.isfinite(result.z_pred).all()
+    assert result.refit and np.isfinite(result.value).all()
 
 
 def test_coverage_is_close_to_nominal_for_a_well_specified_model(network):
@@ -154,19 +156,19 @@ def test_coverage_is_close_to_nominal_for_a_well_specified_model(network):
 
 def test_predict_on_a_new_period_and_new_sites(network):
     later = slice(75, 150)
-    train = replace(network.subset(np.arange(24)), z_obs=network.z_obs[:24, :75], z_bg=network.z_bg[:24, :75])
+    train = replace(network.subset(np.arange(24)), obs=network.obs[:24, :75], background=network.background[:24, :75])
     method = OptimalInterpolation(ecf_form="exponential").fit(train)
     params = dict(method.ecf_params_)
-    stations = replace(network.subset(np.arange(24)), z_obs=network.z_obs[:24, later], z_bg=network.z_bg[:24, later] + 0.1)
-    new_sites = replace(network.subset(np.arange(24, 30)), z_obs=None, z_bg=network.z_bg[24:, later] + 0.1)
+    stations = replace(network.subset(np.arange(24)), obs=network.obs[:24, later], background=network.background[:24, later] + 0.1)
+    new_sites = replace(network.subset(np.arange(24, 30)), obs=None, background=network.background[24:, later] + 0.1)
     pred = method.predict(stations, new_sites)
-    assert pred.z.shape == (6, 75) and method.ecf_params_ == params
+    assert pred.value.shape == (6, 75) and method.ecf_params_ == params
 
 
 def test_leave_one_out_never_passes_the_target_observation(network):
     class Spy(Background):
         def predict(self, stations: Sites, targets: Sites):
-            assert targets.z_obs is None
+            assert targets.obs is None
             return super().predict(stations, targets)
 
     leave_one_out(Spy(), network)

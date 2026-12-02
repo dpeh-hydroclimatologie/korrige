@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from rainette.adapters.meandre import basin_attributes
+from meandre_data import basin_attributes
 
 parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 parser.add_argument("--meandre", default="D:/meandre-data")

@@ -18,10 +18,10 @@ Solver = Callable[[np.ndarray], tuple[np.ndarray, np.ndarray | None]]
 class Prediction:
     """Estimate at the target sites.
 
-    `z` is the estimate of ln(Q/A), shape (targets, days). `error_var` is the variance of the estimation error of the true value, in ln(Q/A)², or None when the method gives none. `obs_error_var` is the measurement-error variance assumed by the method: the predictive variance of an observation is error_var + obs_error_var.
+    `value` is the estimate, shape (targets, days). `error_var` is the variance of the estimation error of the true value, in the squared unit of the values, or None when the method gives none. `obs_error_var` is the measurement-error variance assumed by the method: the predictive variance of an observation is error_var + obs_error_var.
     """
 
-    z: np.ndarray
+    value: np.ndarray
     error_var: np.ndarray | None = None
     obs_error_var: float = 0.0
 
@@ -29,9 +29,9 @@ class Prediction:
 class Interpolator(ABC):
     """Spatial interpolation method.
 
-    `fit(stations)` estimates the parameters of the method (variogram, error correlation) from all stations and days. It keeps only these parameters, not the data. `predict(stations, targets)` estimates ln(Q/A) at the targets, day by day, with the stations observed that day. The stations, the period and the targets of `predict` may differ from those of `fit`: a method fitted on one period can correct a new simulation, a new period or new sites.
+    `fit(stations)` estimates the parameters of the method (variogram, error correlation) from all stations and days. It keeps only these parameters, not the data. `predict(stations, targets)` estimates the variable at the targets, day by day, with the stations observed that day. The stations, the period and the targets of `predict` may differ from those of `fit`: a method fitted on one period can correct a new background, a new period or new sites.
 
-    The interpolated field depends on `field`. With "value", the method interpolates the observed ln(Q/A) and ignores the hydrological model, like the reference methods of Lachance-Cloutier et al. (2017). With "departure", it interpolates the model error ln(Qo/Qs) and adds it to the simulation at the target. On a day without any observed station, the estimate is NaN with "value" and the simulation with "departure".
+    The interpolated field depends on `field`. With "value", it interpolates the observations and ignores the background, like the reference methods of Lachance-Cloutier et al. (2017). With "departure", it interpolates the departure obs - background and adds it to the background at the target. On a day without any observed station, the estimate is NaN with "value" and the background with "departure".
     """
 
     field: Field = "value"
@@ -48,10 +48,10 @@ class Interpolator(ABC):
     def predict(self, stations: Sites, targets: Sites) -> Prediction: ...
 
     def _station_field(self, stations: Sites) -> np.ndarray:
-        if stations.z_obs is None:
+        if stations.obs is None:
             raise ValueError("Stations must carry observations")
         if self.field == "value":
-            return stations.z_obs
+            return stations.obs
         if self.field == "departure":
             return stations.departures()
         raise ValueError(f"Unknown field: {self.field!r}")
@@ -60,7 +60,7 @@ class Interpolator(ABC):
 class LinearInterpolator(Interpolator):
     """Method whose estimate is a weighted sum of the stations observed that day.
 
-    The estimate at target e is m_e + sum_i w_ei (f_i - m_i), where f is the interpolated field and m is 0 for "value" and the simulation for "departure". Subclasses only provide `_solver`, which turns the mask of observed stations into weights and error variances. `predict` and `weights` are written once here.
+    The estimate at target e is m_e + sum_i w_ei (f_i - m_i), where f is the interpolated field and m is 0 for "value" and the background for "departure". Subclasses only provide `_solver`, which turns the mask of observed stations into weights and error variances. `predict` and `weights` are written once here.
     """
 
     obs_error_var_: float = 0.0
@@ -68,7 +68,7 @@ class LinearInterpolator(Interpolator):
 
     @abstractmethod
     def _solver(self, stations: Sites, targets: Sites) -> Solver:
-        """Returns solve(valid), where valid is the boolean mask of observed stations. solve returns the weights, shape (targets, valid stations), and the error variance of each target in ln(Q/A)², or None."""
+        """Returns solve(valid), where valid is the boolean mask of observed stations. solve returns the weights, shape (targets, valid stations), and the error variance of each target, or None."""
 
     def weights(self, stations: Sites, targets: Sites, valid: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray | None]:
         """Weight of each station in the estimate of each target, shape (targets, stations), for one set of observed stations (all by default). Stations outside `valid` get a zero weight. Also returns the error variance of each target, or None."""
@@ -82,14 +82,14 @@ class LinearInterpolator(Interpolator):
         field = self._station_field(stations)
         estimate, variance = apply_daily(field, targets.n, self._solver(stations, targets))
         if self.field == "departure":
-            if targets.z_bg is None:
-                raise ValueError("Targets must carry the simulation to interpolate the model error")
+            if targets.background is None:
+                raise ValueError("Targets must carry the background to interpolate the departures")
             empty = ~np.isfinite(estimate)
-            estimate = np.where(empty, 0.0, estimate) + targets.z_bg
+            estimate = np.where(empty, 0.0, estimate) + targets.background
             if self.prior_var_ is not None:
                 variance = np.where(empty, self.prior_var_, variance)
         has_variance = np.isfinite(variance).any() or (self.field == "departure" and self.prior_var_ is not None)
-        return Prediction(z=estimate, error_var=variance if has_variance else None, obs_error_var=self.obs_error_var_)
+        return Prediction(value=estimate, error_var=variance if has_variance else None, obs_error_var=self.obs_error_var_)
 
 
 def apply_daily(field: np.ndarray, n_targets: int, solve: Solver) -> tuple[np.ndarray, np.ndarray]:

@@ -1,4 +1,4 @@
-"""Optimal interpolation of simulation errors (Lachance-Cloutier et al., 2017).
+"""Optimal interpolation of the departures from a background (Lachance-Cloutier et al., 2017).
 
 Port of `pyhydroclim.io_next.LachanceCloutierInterpolator`, with the same parameters, estimates and variances. The distance is any callable of `rainette.distances`; the weight constraint and the neighbourhood are options shared with `OrdinaryKriging`.
 """
@@ -35,9 +35,9 @@ def ecf(h: np.ndarray, r0: float, l: float, form: EcfForm) -> np.ndarray:
 
 
 class OptimalInterpolation(LinearInterpolator):
-    """Optimal (statistical) interpolation, SI, of the departures between observation and simulation.
+    """Optimal (statistical) interpolation, SI, of the departures between observation and background.
 
-    The analysis at site e is z_e = m_e + sum_i w_i (z_i - m_i), where m is the simulation (equation 15). With the default simple constraint, the weights solve (rho_oo + sigma²_o/sigma²_b I) w = rho_eo (equation 16), with the stations observed that day. The correlation rho derives from R(h), fitted on the empirical variogram of the departures.
+    The analysis at site e is z_e = m_e + sum_i w_i (z_i - m_i), where m is the background (equation 15). With the default simple constraint, the weights solve (rho_oo + sigma²_o/sigma²_b I) w = rho_eo (equation 16), with the stations observed that day. The correlation rho derives from R(h), fitted on the empirical variogram of the departures.
 
     Parameters
     ----------
@@ -64,7 +64,7 @@ class OptimalInterpolation(LinearInterpolator):
     ecf_grid : tuple
         Points of the starting grid of the fit, in R0 then in log(L).
     constraint : "simple" or "ordinary"
-        "simple" (article): the model error has zero mean and the correction vanishes far from the stations. "ordinary": the weights sum to 1, the error mean is re-estimated locally.
+        "simple" (article): the departures have zero mean and the correction vanishes far from the stations. "ordinary": the weights sum to 1, the error mean is re-estimated locally.
     n_neighbours : int or None
         Number of nearest observed stations used for each target. None (article): all of them.
     """
@@ -143,7 +143,7 @@ class OptimalInterpolation(LinearInterpolator):
         return minimize_on_grid(objective, self.r0_bounds, l_bounds, self.ecf_grid)
 
     def correlation(self, h: np.ndarray) -> np.ndarray:
-        """Correlation rho of the simulation errors at distance h. Without normalisation, a zero distance means the same site and gives 1."""
+        """Correlation rho of the background errors at distance h. Without normalisation, a zero distance means the same site and gives 1."""
         if self.ecf_params_ is None:
             raise RuntimeError("Call fit before predict")
         r0, l = self.ecf_params_["r0"], self.ecf_params_["l"]

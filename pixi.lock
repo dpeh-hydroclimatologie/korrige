@@ -2888,18 +2888,18 @@ packages:
 - pypi: ./
   name: rainette
   version: 0.1.0
-  sha256: 5d311513cc66abfe6a62d61323a022c3011e94b3f04d26c6d57961a1f03740e9
+  sha256: 47931d344d1f05a44dd07418f6ea47982f3ad02a1e8e3a3ad3e6eb6ce0f044b5
   requires_dist:
   - numpy
   - scipy
   - pandas
-  - pyproj ; extra == 'rqh'
-  - xarray ; extra == 'rqh'
-  - zarr>=2.13,<3 ; extra == 'rqh'
-  - dask ; extra == 'rqh'
-  - netcdf4 ; extra == 'rqh'
-  - duckdb ; extra == 'meandre'
-  - pyarrow ; extra == 'meandre'
+  - pyproj ; extra == 'scripts'
+  - xarray ; extra == 'scripts'
+  - zarr>=2.13,<3 ; extra == 'scripts'
+  - dask ; extra == 'scripts'
+  - netcdf4 ; extra == 'scripts'
+  - duckdb ; extra == 'scripts'
+  - pyarrow ; extra == 'scripts'
   - marimo ; extra == 'notebooks'
   - polars ; extra == 'notebooks'
   - pyarrow ; extra == 'notebooks'

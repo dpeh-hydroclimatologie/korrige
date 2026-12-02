@@ -1,7 +1,7 @@
 [project]
 name = "rainette"
 version = "0.1.0"
-description = "Méthodes d'interpolation spatiale des débits et des erreurs de simulation hydrologique, avec validation croisée"
+description = "Interpolation statistique d'observations, avec ou sans champ de fond, et validation croisée ; couche hydrologique incluse"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
@@ -11,8 +11,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-rqh = ["pyproj", "xarray", "zarr>=2.13,<3", "dask", "netcdf4"]
-meandre = ["duckdb", "pyarrow"]
+scripts = ["pyproj", "xarray", "zarr>=2.13,<3", "dask", "netcdf4", "duckdb", "pyarrow"]
 notebooks = ["marimo", "polars", "pyarrow", "lets-plot", "altair[all]>=6.3.0", "pydantic-ai>=2.71.0"]
 
 [build-system]
@@ -24,6 +23,7 @@ packages = ["src/rainette"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["scripts"]
 
 [tool.pixi.workspace]
 channels = ["conda-forge"]

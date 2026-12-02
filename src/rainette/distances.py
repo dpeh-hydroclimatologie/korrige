@@ -2,7 +2,7 @@
 
 A distance is any callable ``distance(a, b) -> np.ndarray`` that returns the (len(a), len(b)) matrix of distances between two sets of `Sites`. Methods receive it at construction and call it inside `fit` and `predict`. The module provides:
 
-- plain functions: `euclidean` and `bounding_box`;
+- a plain function: `euclidean`;
 - factories that freeze their parameters explicitly: `gower` and `weighted_sum`;
 - `DistanceMatrix`, which wraps a precomputed numpy matrix (for instance from scipy, nuee or a river-network distance) and looks it up by site identifier.
 
@@ -22,7 +22,8 @@ from .sites import Sites
 Distance = Callable[[Sites, Sites], np.ndarray]
 
 
-def _coordinates(sites: Sites, columns: tuple[str, str] | None) -> np.ndarray:
+def coordinates(sites: Sites, columns: tuple[str, str] | None = None) -> np.ndarray:
+    """Coordinates of the sites, shape (sites, 2): x and y, or two columns of the site table."""
     if columns is None:
         return sites.coords
     if sites.table is None:
@@ -31,40 +32,8 @@ def _coordinates(sites: Sites, columns: tuple[str, str] | None) -> np.ndarray:
 
 
 def euclidean(a: Sites, b: Sites, columns: tuple[str, str] | None = None) -> np.ndarray:
-    """Euclidean distance in km between site coordinates, by default the catchment centroids (equation 11 of Lachance-Cloutier et al., 2017). `columns` names two table columns holding other projected coordinates, for instance the gauge locations."""
-    return cdist(_coordinates(a, columns), _coordinates(b, columns))
-
-
-_CORNERS = np.array([[-0.5, -0.5], [-0.5, 0.5], [0.5, -0.5], [0.5, 0.5]])
-
-
-def bounding_box(a: Sites, b: Sites, columns: tuple[str, str] | None = None) -> np.ndarray:
-    """Bounding-box distance of the operational SRH chain.
-
-    Each catchment is a square of side sqrt(A) centred on its coordinates. The distance is the mean distance between the matching corners of the two squares. Two catchments of equal area are at the distance between their centres. Two catchments of very different areas with the same centre are |sqrt(A1) - sqrt(A2)| / sqrt(2) apart, which lowers the influence of small gauged catchments on large ones.
-
-    Source: preCalcul.m, MATLAB code by Lachance-Cloutier written after the 2017 article. The distance is not described in the article and the original MATLAB code is no longer available.
-    """
-    corners_a = _coordinates(a, columns)[:, None, :] + np.sqrt(a.area)[:, None, None] * _CORNERS[None]
-    corners_b = _coordinates(b, columns)[:, None, :] + np.sqrt(b.area)[:, None, None] * _CORNERS[None]
-    diff = corners_a[:, None] - corners_b[None]
-    return np.sqrt((diff**2).sum(axis=-1)).mean(axis=-1)
-
-
-DEFAULT_GOWER_COLUMNS = (
-    "log_drainage_area",
-    "mean_slope_pct",
-    "mean_elevation_m",
-    "f_forest",
-    "f_agriculture",
-    "f_urban",
-    "f_wetland",
-    "f_water",
-    "lake_fraction",
-    "f_sand",
-    "f_silt",
-    "f_clay",
-)
+    """Euclidean distance between site coordinates, in their unit (equation 11 of Lachance-Cloutier et al., 2017). `columns` names two table columns holding other projected coordinates, for instance a second location of each site."""
+    return cdist(coordinates(a, columns), coordinates(b, columns))
 
 
 def gower_ranges(table: pd.DataFrame, columns: Sequence[str]) -> dict[str, float | None]:
@@ -86,7 +55,7 @@ def gower_ranges(table: pd.DataFrame, columns: Sequence[str]) -> dict[str, float
 
 
 def gower(ranges: dict[str, float | None], weights: dict[str, float] | None = None) -> Distance:
-    """Gower (1971) distance between catchment attributes, read from the site tables.
+    """Gower (1971) distance between site attributes, read from the site tables.
 
     For a numeric attribute k, the partial dissimilarity is |a_k - b_k| / R_k, where R_k is the range given in `ranges` (see `gower_ranges`). For a qualitative attribute (range None), it is 0 when the categories match and 1 otherwise. The distance is the weighted mean of the partial dissimilarities available for the pair: an attribute missing at either site is left out of that pair. It lies between 0 and 1 for values within the ranges.
 
@@ -130,7 +99,7 @@ def median_distance(distance: Distance, stations: Sites) -> float:
 def weighted_sum(distances: Sequence[Distance], scales: Sequence[float], weights: Sequence[float] | None = None) -> Distance:
     """Sum of distances, each divided by its scale and multiplied by its weight.
 
-    Combines geographic proximity and catchment similarity, for instance ``weighted_sum([euclidean, g], [median_distance(euclidean, stations), median_distance(g, stations)])``. With equal weights and median scales, each component weighs the same for a typical station pair. The result has no unit.
+    Combines geographic proximity and attribute similarity, for instance ``weighted_sum([euclidean, g], [median_distance(euclidean, stations), median_distance(g, stations)])``. With equal weights and median scales, each component weighs the same for a typical station pair. The result has no unit.
     """
     scales = np.asarray(scales, dtype=float)
     weights = np.ones(len(distances)) if weights is None else np.asarray(weights, dtype=float)

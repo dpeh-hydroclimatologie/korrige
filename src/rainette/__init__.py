@@ -1,14 +1,15 @@
-"""rainette: spatial interpolation of streamflow and of hydrological simulation errors."""
+"""rainette: statistical interpolation of observations, with or without a background field."""
 
 from . import distances
 from .distances import DistanceMatrix
-from .methods import Background, Interpolator, LinearInterpolator, NearestNeighbours, OptimalInterpolation, OrdinaryKriging, Prediction, TopKriging
-from .sites import Sites, discharge_from_log, log_specific_discharge
+from .methods import Background, Interpolator, LinearInterpolator, NearestNeighbours, OptimalInterpolation, OrdinaryKriging, Prediction
+from .sites import GeographicCoordinatesWarning, Sites
 from .validation import LooResult, leave_one_out, scores
 
 __all__ = [
     "Background",
     "DistanceMatrix",
+    "GeographicCoordinatesWarning",
     "Interpolator",
     "LinearInterpolator",
     "LooResult",
@@ -17,10 +18,7 @@ __all__ = [
     "OrdinaryKriging",
     "Prediction",
     "Sites",
-    "TopKriging",
-    "discharge_from_log",
     "distances",
     "leave_one_out",
-    "log_specific_discharge",
     "scores",
 ]

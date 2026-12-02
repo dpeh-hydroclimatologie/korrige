@@ -1,58 +1,61 @@
-"""Measurement or estimation sites: gauged stations and river reaches to estimate."""
+"""Sites: the points where a variable is observed or estimated, for instance gauging stations, weather stations, river reaches or grid cells."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+import warnings
+from dataclasses import InitVar, dataclass, field, replace
 from typing import Sequence
 
 import numpy as np
 import pandas as pd
 
 
-def log_specific_discharge(discharge: np.ndarray, area: np.ndarray) -> np.ndarray:
-    """Log of the specific discharge, z = ln(Q/A) (equations 2 and 3 of Lachance-Cloutier et al., 2017). A zero, negative or missing discharge gives NaN."""
-    area = np.asarray(area, dtype=float).reshape(-1, *([1] * (np.ndim(discharge) - 1)))
-    with np.errstate(divide="ignore", invalid="ignore"):
-        ratio = np.asarray(discharge, dtype=float) / area
-        return np.log(np.where(ratio > 0, ratio, np.nan))
+class GeographicCoordinatesWarning(UserWarning):
+    """The coordinates look like longitudes and latitudes in degrees."""
 
 
-def discharge_from_log(z: np.ndarray, area: np.ndarray) -> np.ndarray:
-    """Discharge Q = A exp(z)."""
-    area = np.asarray(area, dtype=float).reshape(-1, *([1] * (np.ndim(z) - 1)))
-    return area * np.exp(z)
+def looks_geographic(x: np.ndarray, y: np.ndarray) -> bool:
+    """True when every point could be a (longitude, latitude) or a (latitude, longitude) pair in degrees. Projected coordinates close to their origin pass the same test, hence a warning rather than an error."""
+    x, y = np.abs(np.asarray(x, dtype=float)), np.abs(np.asarray(y, dtype=float))
+    if x.size == 0 or not (x.any() or y.any()):
+        return False
+    return bool((x.max() <= 180 and y.max() <= 90) or (x.max() <= 90 and y.max() <= 180))
 
 
 @dataclass(frozen=True)
 class Sites:
-    """A set of sites, stations or reaches.
+    """A set of sites.
 
-    `x` and `y` are in km in a conformal projection (EPSG:32198 for Quebec). They locate the catchment centroid, as in the reference article. `z_obs` and `z_bg` have shape (sites, days) and hold ln(Q/A), the observed and simulated discharges divided by the site area. `table` is a pandas DataFrame of metadata and catchment attributes, one row per site in the order of `ids`. Rows are matched by position: the index of the table is dropped. Identifiers must be unique when a `DistanceMatrix` looks sites up.
+    `x` and `y` are projected coordinates, in any length unit. rainette does not project: do it beforehand. A `GeographicCoordinatesWarning` is raised when the coordinates look like degrees; `check_coordinates=False` turns the check off. `obs` and `background` have shape (sites, days) and hold the observed values and a first estimate of the same variable, for instance a model simulation. rainette does not transform values: pass them on the scale to be interpolated. `area` is optional, in the square of the coordinate unit; only the methods and distances that depend on the support of a site need it. `table` is a pandas DataFrame of metadata and attributes, one row per site in the order of `ids`. Rows are matched by position: the index of the table is dropped. Identifiers must be unique when a `DistanceMatrix` looks sites up.
     """
 
     ids: np.ndarray
     x: np.ndarray
     y: np.ndarray
-    area: np.ndarray
-    z_obs: np.ndarray | None = None
-    z_bg: np.ndarray | None = None
+    obs: np.ndarray | None = None
+    background: np.ndarray | None = None
     time: np.ndarray | None = None
     table: pd.DataFrame | None = field(default=None, compare=False)
+    area: np.ndarray | None = None
+    check_coordinates: InitVar[bool] = True
 
-    def __post_init__(self):
+    def __post_init__(self, check_coordinates: bool):
         n = len(self.ids)
         for name in ("x", "y", "area"):
-            value = np.asarray(getattr(self, name), dtype=float)
+            value = getattr(self, name)
+            if value is None and name == "area":
+                continue
+            value = np.asarray(value, dtype=float)
             if value.shape != (n,):
                 raise ValueError(f"{name} must have shape ({n},), got {value.shape}")
             if not np.all(np.isfinite(value)):
                 raise ValueError(f"{name} holds {int(np.sum(~np.isfinite(value)))} non-finite values")
             object.__setattr__(self, name, value)
-        if np.any(self.area <= 0):
+        if self.area is not None and np.any(self.area <= 0):
             raise ValueError("All areas must be positive")
         object.__setattr__(self, "ids", np.asarray(self.ids))
         n_times = None
-        for name in ("z_obs", "z_bg"):
+        for name in ("obs", "background"):
             value = getattr(self, name)
             if value is None:
                 continue
@@ -60,7 +63,7 @@ class Sites:
             if value.ndim != 2 or value.shape[0] != n:
                 raise ValueError(f"{name} must have shape ({n}, days), got {value.shape}")
             if n_times is not None and value.shape[1] != n_times:
-                raise ValueError("z_obs and z_bg have different numbers of days")
+                raise ValueError("obs and background have different numbers of days")
             n_times = value.shape[1]
             object.__setattr__(self, name, value)
         if self.time is not None and n_times is not None and len(self.time) != n_times:
@@ -71,20 +74,8 @@ class Sites:
             if len(self.table) != n:
                 raise ValueError(f"table must have {n} rows, got {len(self.table)}")
             object.__setattr__(self, "table", self.table.reset_index(drop=True))
-
-    @classmethod
-    def from_discharge(cls, ids, x, y, area, q_obs=None, q_bg=None, time=None, table=None) -> Sites:
-        """Builds sites from discharges in m³/s rather than their logarithm."""
-        return cls(
-            ids=np.asarray(ids),
-            x=x,
-            y=y,
-            area=area,
-            z_obs=None if q_obs is None else log_specific_discharge(q_obs, area),
-            z_bg=None if q_bg is None else log_specific_discharge(q_bg, area),
-            time=time,
-            table=table,
-        )
+        if check_coordinates and looks_geographic(self.x, self.y):
+            warnings.warn("The coordinates look like longitudes and latitudes in degrees. Distances are computed on a plane: project the coordinates before building Sites. If they are already projected, pass check_coordinates=False.", GeographicCoordinatesWarning, stacklevel=3)
 
     @property
     def n(self) -> int:
@@ -92,7 +83,7 @@ class Sites:
 
     @property
     def n_times(self) -> int | None:
-        for value in (self.z_obs, self.z_bg):
+        for value in (self.obs, self.background):
             if value is not None:
                 return value.shape[1]
         return None
@@ -101,11 +92,17 @@ class Sites:
     def coords(self) -> np.ndarray:
         return np.column_stack([self.x, self.y])
 
+    def require_area(self, user: str) -> np.ndarray:
+        """Areas of the sites, for a method or a distance that cannot work without them."""
+        if self.area is None:
+            raise ValueError(f"{user} requires the site areas: build Sites with area=...")
+        return self.area
+
     def departures(self) -> np.ndarray:
-        """Departure between observation and simulation, ln(Qo/Qs), shape (sites, days)."""
-        if self.z_obs is None or self.z_bg is None:
-            raise ValueError("Departures require z_obs and z_bg")
-        return self.z_obs - self.z_bg
+        """Departure between observation and background, obs - background, shape (sites, days)."""
+        if self.obs is None or self.background is None:
+            raise ValueError("Departures require obs and background")
+        return self.obs - self.background
 
     def subset(self, index: Sequence[int] | np.ndarray) -> Sites:
         index = np.asarray(index)
@@ -116,12 +113,13 @@ class Sites:
             ids=self.ids[index],
             x=self.x[index],
             y=self.y[index],
-            area=self.area[index],
-            z_obs=None if self.z_obs is None else self.z_obs[index],
-            z_bg=None if self.z_bg is None else self.z_bg[index],
+            area=None if self.area is None else self.area[index],
+            obs=None if self.obs is None else self.obs[index],
+            background=None if self.background is None else self.background[index],
             table=None if self.table is None else self.table.iloc[index],
+            check_coordinates=False,
         )
 
     def drop_observations(self) -> Sites:
         """Same sites without observations, to make sure a method cannot read the value it estimates."""
-        return replace(self, z_obs=None)
+        return replace(self, obs=None, check_coordinates=False)

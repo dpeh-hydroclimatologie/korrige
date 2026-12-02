@@ -18,9 +18,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from rainette import leave_one_out, scores
-from rainette.benchmark import default_methods
-from rainette.adapters.rqh import load_stations
+from rainette import leave_one_out
+from rainette.hydro import scores
+from rainette.hydro.benchmark import default_methods
+
+from rqh_data import load_stations
 
 RQH_KITDATA = Path(__file__).resolve().parents[2] / "rqh" / "run" / "kitdata" / "io"
 
@@ -69,8 +71,9 @@ for shore in args.shores:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             result = leave_one_out(method, stations, refit=args.refit)
-        all_scores.append(scores(result, min_days=args.min_days))
-        arrays[f"{method.name}/z_pred"] = result.z_pred.astype(np.float32)
+        # Les valeurs interpolées sont ln(Q/A) : l'exponentielle revient au débit spécifique
+        all_scores.append(scores(result, inverse=np.exp, min_days=args.min_days).rename(columns={"nse_transformed": "nse_log"}))
+        arrays[f"{method.name}/z_pred"] = result.value.astype(np.float32)
         if result.error_var is not None:
             arrays[f"{method.name}/error_var"] = result.error_var.astype(np.float32)
         fitted = {k: v for k, v in vars(method).items() if k.endswith("_") and isinstance(v, (int, float, dict))}
@@ -79,6 +82,6 @@ for shore in args.shores:
     table = pd.concat(all_scores, ignore_index=True).assign(shore=shore, platform=args.platform, refit=args.refit)
     table = table.merge(stations.table[["station_id", "reach_id", "region", "area_station"]].rename(columns={"station_id": "station"}), on="station", how="left")
     table.to_parquet(output / f"scores-{tag}.parquet", index=False)
-    np.savez_compressed(output / f"loo-{tag}.npz", ids=stations.ids.astype(str), time=stations.time, z_obs=stations.z_obs.astype(np.float32), z_bg=stations.z_bg.astype(np.float32), **arrays)
+    np.savez_compressed(output / f"loo-{tag}.npz", ids=stations.ids.astype(str), time=stations.time, z_obs=stations.obs.astype(np.float32), z_bg=stations.background.astype(np.float32), **arrays)
     (output / f"parameters-{tag}.json").write_text(json.dumps(params, indent=1, ensure_ascii=False, default=float), encoding="utf-8")
     log.info("Écrit : %s", output / f"scores-{tag}.parquet")
