@@ -50,25 +50,22 @@ With numeric attributes, the Gower distance is a weighted Manhattan distance. Th
 
 `scores(result)` computes, station by station, the bias, the root mean square and mean absolute errors, the correlation, and the coverage of the 50 % and 90 % predictive intervals for methods that give an error variance. `hydro.scores(result, inverse=np.exp)` computes the KGE' of Kling et al. (2012) used by the article, the KGE of Gupta et al. (2009), its components and the NSE, on discharge after `inverse`, plus the NSE on the interpolated values and the same coverages.
 
-## Layout, scripts and notebooks
+## Layout
 
-The package depends only on numpy, scipy and pandas. The core never imports `korrige.hydro`, which holds `bounding_box`, `DEFAULT_GOWER_COLUMNS`, `TopKriging`, `scores` and `benchmark.default_methods`.
+The package depends only on numpy, scipy and pandas. The core never imports `korrige.hydro`, which holds `bounding_box`, `TopKriging` and `scores`.
 
-The data readers of the tests and comparisons are scripts, outside the package. Install their dependencies with the `scripts` extra.
+## Examples
 
-- `scripts/rqh_data.py`: `load_stations` and `load_reaches` read an RQH run, prepared as in `pyhydroclim.rqh.ConfigurableInterpolationPipeline`. The projection to EPSG:32198 and the ln(Q/A) transform happen there.
-- `scripts/meandre_data.py`: `basin_attributes` aggregates meandre reach attributes over each upstream catchment.
+`docs/notebooks` holds two Jupyter notebooks, saved with their outputs. Their figures use matplotlib. `pixi run examples` runs them again with nbclient and ipykernel; JupyterLab is not a dependency. The data are public and downloaded once into the pooch cache (`pooch.os_cache("korrige")`).
 
-The text of the scripts and notebooks is in French, for the RQH team. Their identifiers are in English, like those of the package.
-
-1. `pixi run attributes` writes `data/basin-attributes.parquet`.
-2. `pixi run compare` runs the cross-validation of every strategy of `korrige.hydro.benchmark.default_methods` on the stations of an RQH run, shore by shore, and writes the scores to `results/`.
-3. `analyses/comparison.py` shows these scores. `analyses/presentation.py` presents the package on a synthetic river, from the Gaussian view of interpolation to the comparison of methods.
+- `streamflow.ipynb`: corrects a HYDROTEL simulation with gauging stations, on the test data of the optimal interpolation of xhydro (hydrologie/xhydro-testdata). Fit, leave-one-out comparison of methods, correction of all reaches, station weights.
+- `temperature_era5.ipynb`: corrects the daily ERA5 temperature (PAVICS, Ouranos) with the stations of Environment and Climate Change Canada (MSC GeoMet API) over southern Québec in 2020. Stations and grid cells as sites, leave-one-out, corrected grid back in xarray.
 
 ## Reference tests
 
 - `tests/test_reference_pyhydroclim.py` checks that `OptimalInterpolation` gives the same R0, L, estimates and variances as `LachanceCloutierInterpolator`, in cross-validation and prediction. It is skipped without pyhydroclim. To run it, use the pyhydroclim development environment from this folder: `$env:PYTHONPATH = "../pyhydroclim/src;src"`, then `../pyhydroclim/.pixi/envs/dev/python.exe -m pytest tests/test_reference_pyhydroclim.py`.
-- `tests/test_rqh_production.py` checks that korrige reproduces the R0, L and discharges written by the RQH chain for run 2026-11 (shore Sud, LN24HA), as recomputed on 2026-12-02. It is skipped when the run is not on disk.
+- `tests/test_reference_xhydro.py` compares `OptimalInterpolation` with `xhydro.optimal_interpolation` on the xhydro test data. It is temporary: the optimal interpolation of xhydro is to be deprecated in favour of korrige. Run it with `pixi run -e xhydro test-xhydro`; it is skipped without xhydro. With the parameters fitted by xhydro and its haversine distance, korrige gives the same discharges in operational mode. The docstring of the file lists the differences found with xhydro 0.9.1 and how the tests work around them.
+- `tests/test_rqh_production.py` checks that korrige reproduces the R0, L and discharges written by the RQH chain for run 2026-11 (shore Sud, LN24HA), as recomputed on 2026-12-02. It is skipped when the run is not on disk. `tests/rqh_data.py` reads the run.
 
 ## Choices and departures from the article
 
@@ -76,7 +73,6 @@ The text of the scripts and notebooks is in French, for the RQH team. Their iden
 - Climatological variogram. The article averages the semivariances per class day by day, then averages the days. The code first averages each pair over its common days, then the pairs of a class, weighted by their number of days.
 - Top-kriging. Each catchment is a square of area A centred on its centroid, as in figure 3b of the article. True catchment outlines would better represent nested catchments. The point variogram is fitted by scipy's differential evolution rather than SCE-UA.
 - Validation. Only leave-one-out is implemented, not the four subsamples of the article (near, far, smaller and larger stations).
-- Catchment attributes. The network of each meandre territory is closed: about thirty OUTM reaches receive another territory and do not aggregate its attributes. The drainage area used by the Gower distance is that of the RQH station or reach. The SIGEOM deposit map covers a third of the reaches and is not among the default attributes.
 
 ## References
 

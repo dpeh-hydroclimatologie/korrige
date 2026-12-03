@@ -30,6 +30,11 @@ def test_core_does_not_import_the_hydrological_layer():
     assert subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip() == "[]"
 
 
+def test_hydrological_layer_loads_on_first_use():
+    code = "import korrige as krg; print(krg.hydro.scores.__module__, hasattr(krg, 'missing'))"
+    assert subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.split() == ["korrige.hydro.scores", "False"]
+
+
 def test_temperature_without_area_improves_on_the_background():
     stations, targets, truth = temperature_field()
     assert stations.area is None and (stations.obs < 0).any()

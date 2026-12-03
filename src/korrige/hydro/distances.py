@@ -22,19 +22,3 @@ def bounding_box(a: Sites, b: Sites, columns: tuple[str, str] | None = None) -> 
     corners_b = coordinates(b, columns)[:, None, :] + np.sqrt(area_b)[:, None, None] * _CORNERS[None]
     diff = corners_a[:, None] - corners_b[None]
     return np.sqrt((diff**2).sum(axis=-1)).mean(axis=-1)
-
-
-DEFAULT_GOWER_COLUMNS = (
-    "log_drainage_area",
-    "mean_slope_pct",
-    "mean_elevation_m",
-    "f_forest",
-    "f_agriculture",
-    "f_urban",
-    "f_wetland",
-    "f_water",
-    "lake_fraction",
-    "f_sand",
-    "f_silt",
-    "f_clay",
-)

@@ -74,13 +74,6 @@ def _shores(regions: list[str], region_info_path) -> list[str | None]:
     return [lookup.get(r) for r in regions]
 
 
-def _join_attributes(table: pd.DataFrame, attributes: pd.DataFrame, log_area: np.ndarray) -> pd.DataFrame:
-    """Left join of the catchment attributes on reach_id, rows kept in order. `log_area` replaces the log_drainage_area of the attributes."""
-    joined = table.merge(attributes, on="reach_id", how="left", suffixes=("", "_attr"), validate="many_to_one")
-    joined["log_drainage_area"] = log_area
-    return joined
-
-
 def load_stations(
     stations_path: str | Path,
     background_path: str | Path,
@@ -91,7 +84,6 @@ def load_stations(
     end: str | None = None,
     min_discharge: float = 1e-6,
     min_days: int = 365,
-    attributes: pd.DataFrame | None = None,
     crs: str = "EPSG:32198",
 ) -> Sites:
     """Gauged stations of an RQH run with the simulation of one platform.
@@ -105,7 +97,6 @@ def load_stations(
     shores : shores to keep, for instance ["Nord"]. None: all.
     start, end : period, bounds included.
     min_days : minimum number of days where both observation and simulation exist.
-    attributes : pandas DataFrame of catchment attributes keyed by reach_id, joined to the site table. Their log_drainage_area is replaced by the station area.
     """
     import xarray as xr
 
@@ -158,10 +149,6 @@ def load_stations(
     selected &= (np.isfinite(z_obs) & np.isfinite(z_bg)).sum(axis=1) >= min_days
     selected &= np.isfinite(x) & np.isfinite(y)
 
-    if attributes is not None:
-        # The meandre network ignores inflows from another territory, so the station area replaces the recomputed drainage area
-        table = _join_attributes(table, attributes, np.log(area_station))
-
     index = np.flatnonzero(selected)
     return Sites(ids=table["station_id"].to_numpy(dtype=object)[index], x=x[index], y=y[index], area=area_station[index], obs=z_obs[index], background=z_bg[index], time=common, table=table.iloc[index])
 
@@ -174,7 +161,6 @@ def load_reaches(
     shores: list[str] | None = None,
     reach_index: np.ndarray | None = None,
     min_discharge: float = 1e-6,
-    attributes: pd.DataFrame | None = None,
     crs: str = "EPSG:32198",
 ) -> Sites:
     """Reaches of one platform, with their simulation on the days `time`, to be corrected by `predict`.
@@ -208,6 +194,4 @@ def load_reaches(
     table = pd.DataFrame({"reach_id": ids[index], "reach_index": np.asarray(reach_index)[index], "region": [regions[i] for i in index], "has_centroid": has_centroid, "x_gauge": x_gauge, "y_gauge": y_gauge})
     if shore_column is not None:
         table["shore"] = [shore_column[i] for i in index]
-    if attributes is not None:
-        table = _join_attributes(table, attributes, np.log(area[index]))
     return Sites(ids=ids[index], x=x, y=y, area=area[index], background=log_specific_discharge(q_bg, area[index]), time=np.asarray(time), table=table)

@@ -10,10 +10,6 @@ dependencies = [
     "pandas",
 ]
 
-[project.optional-dependencies]
-scripts = ["pyproj", "xarray", "zarr>=2.13,<3", "dask", "netcdf4", "duckdb", "pyarrow"]
-notebooks = ["marimo", "polars", "pyarrow", "lets-plot", "altair[all]>=6.3.0", "pydantic-ai>=2.71.0"]
-
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
@@ -23,7 +19,6 @@ packages = ["src/korrige"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["scripts"]
 
 [tool.pixi.workspace]
 channels = ["conda-forge"]
@@ -35,25 +30,38 @@ python = ">=3.13"
 numpy = "*"
 scipy = "*"
 pandas = "*"
-polars = "*"
 pyproj = "*"
-pyarrow = "*"
 xarray = "*"
 # zarr 3 ne lit pas les zarr v2 de la chaîne RQH
 zarr = ">=2.13,<3"
-dask = "*"
 netcdf4 = "*"
-duckdb = "*"
-marimo = "*"
 pytest = "*"
-pydantic-ai = ">=2.71.0,<3"
-altair = ">=6.3.0,<7"
+# Carnets d'exemples de docs/notebooks : ipykernel et nbclient les exécutent, sans jupyterlab
+matplotlib-base = "*"
+pooch = "*"
+ipykernel = "*"
+nbclient = "*"
 
 [tool.pixi.pypi-dependencies]
 korrige = { path = ".", editable = true }
-lets-plot = "*"
+
+# Environnement temporaire : compare korrige à l'interpolation optimale de xhydro, à retirer quand xhydro importera korrige
+[tool.pixi.feature.xhydro.dependencies]
+python = ">=3.11"
+xhydro = "*"
+pooch = "*"
+pytest = "*"
+
+[tool.pixi.feature.xhydro.pypi-dependencies]
+korrige = { path = ".", editable = true }
+
+[tool.pixi.feature.xhydro.tasks]
+test-xhydro = "pytest -q tests/test_reference_xhydro.py"
+
+[tool.pixi.environments]
+xhydro = { features = ["xhydro"], no-default-feature = true }
 
 [tool.pixi.tasks]
 test = "pytest -q"
-attributes = "python scripts/prepare_attributes.py"
-compare = "python scripts/compare.py"
+# nbclient lit le carnet avec l'encodage du système : PYTHONUTF8 l'impose en UTF-8 sous Windows
+examples = { cmd = "python -c \"from nbclient.cli import main; main()\" --inplace docs/notebooks/streamflow.ipynb docs/notebooks/temperature_era5.ipynb", env = { PYTHONUTF8 = "1" } }

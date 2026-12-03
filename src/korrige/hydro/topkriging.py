@@ -11,7 +11,7 @@ from ..distances import Distance, euclidean
 from ..methods.base import Field, LinearInterpolator, Solver, check_finite
 from ..methods.kriging import local_solver, ordinary_kriging_variogram
 from ..sites import Sites
-from ..variogram import equal_count_classes, mean_daily_variance, pair_semivariance
+from ..variogram import mean_daily_variance, pair_semivariance
 
 logger = logging.getLogger(__name__)
 
