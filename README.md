@@ -1,10 +1,18 @@
 # korrige
 
+**Alpha version: the API may still change.**
+
 Statistical interpolation of observations, with or without a background field, with a common cross-validation to compare methods. The core works on any variable. `korrige.hydro` adds what depends on catchments. The first application is daily streamflow: the package ports the optimal interpolation of the RQH chain (`pyhydroclim.io_next`) and the reference methods of Lachance-Cloutier et al. (2017), adds attribute-similarity distances (Gower), and is intended to replace `io_next` and the optimal interpolation of xhydro.
 
 ## Installation
 
-Windows, with pixi: `pixi install`, then `pixi run test`.
+korrige requires Python 3.13 or later. Install it from GitHub:
+
+```
+pip install git+https://github.com/dpeh-hydroclimatologie/korrige.git
+```
+
+To work on the package itself, clone the repository, then, on Windows with pixi, run `pixi install` and `pixi run test`.
 
 ## Concepts
 
