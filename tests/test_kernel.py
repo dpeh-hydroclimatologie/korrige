@@ -92,7 +92,7 @@ def test_fit_recovers_the_simulated_parameters_with_a_shared_error():
     assert 0.7 < shared < 1.4
     assert 0.8 < field.k1.constant_value < 1.25 and 45.0 < field.k2.length_scale < 80.0
     assert 0.2 < noise < 0.3
-    assert np.isfinite(gp.log_likelihood_)
+    assert np.isfinite(gp.log_marginal_likelihood_value_)
 
 
 def test_table_columns_as_inputs_with_one_length_scale_each():
@@ -127,9 +127,11 @@ def test_local_neighbourhood_and_ordinary_constraint_run():
     assert np.allclose(w.sum(axis=1), 1.0) and ((w != 0).sum(axis=1) <= 8).all()
 
 
-def test_hyperparameter_at_its_bound_warns():
+def test_hyperparameter_at_its_bound_warns_as_in_scikit_learn():
+    from sklearn.exceptions import ConvergenceWarning
+
     stations = simulated(noise_sd=0.0)
-    with pytest.warns(UserWarning, match="noise_level"):
+    with pytest.warns(ConvergenceWarning, match="noise_level is close to the specified lower bound"):
         KernelInterpolation(C(1.0) * Matern(60.0, nu=0.5) + WhiteKernel(0.3, (0.1, 10.0))).fit(stations)
 
 
@@ -140,3 +142,31 @@ def test_kernel_must_follow_the_protocol_and_hold_noise():
         KernelInterpolation(C(1.0) * Matern(60.0, nu=0.5)).fit(simulated(n_stations=10, n_days=20))
     with pytest.raises(ValueError, match="stationary"):
         KernelInterpolation(kernels.DotProduct() + WhiteKernel(0.3)).fit(simulated(n_stations=10, n_days=20))
+
+
+def test_same_fit_as_scikit_learn_on_complete_days():
+    from sklearn.gaussian_process import GaussianProcessRegressor
+
+    stations = simulated(n_stations=30, n_days=15, missing=0.0)
+    complete = replace(stations, obs=np.where(np.isfinite(stations.obs), stations.obs, stations.background + 0.1))
+    kernel = C(1.0) * Matern(50.0, (1.0, 1e4), nu=0.5) + WhiteKernel(0.3)
+    ours = KernelInterpolation(kernel, n_restarts_optimizer=2, random_state=3).fit(complete)
+    reference = GaussianProcessRegressor(kernel, alpha=0.0, n_restarts_optimizer=2, random_state=3).fit(np.column_stack([complete.x, complete.y]), complete.departures())
+    assert np.allclose(ours.kernel_.theta, reference.kernel_.theta, rtol=1e-4)
+    assert np.isclose(ours.log_marginal_likelihood_value_, reference.log_marginal_likelihood_value_, rtol=1e-6)
+
+
+def test_optimizer_none_or_callable_as_in_scikit_learn():
+    stations = simulated(n_stations=20, n_days=30)
+    kernel = C(1.0) * Matern(50.0, nu=0.5) + WhiteKernel(0.3)
+    assert np.allclose(KernelInterpolation(kernel, optimizer=None).fit(stations).kernel_.theta, kernel.theta)
+    calls = []
+
+    def optimizer(obj_func, initial_theta, bounds):
+        calls.append(obj_func(initial_theta, eval_gradient=False))
+        return initial_theta, calls[-1]
+
+    gp = KernelInterpolation(kernel, optimizer=optimizer).fit(stations)
+    assert calls and np.isclose(-gp.log_marginal_likelihood_value_, calls[0])
+    with pytest.raises(ValueError, match="Unknown optimizer"):
+        KernelInterpolation(kernel, optimizer="adam")

@@ -263,6 +263,7 @@ def test_closed_form_leave_one_out_equals_removing_each_station(network, method)
     obs[0, 1] = -4.0
     stations = replace(network, obs=obs)
     result = leave_one_out(method, stations)
+    method.fit(stations)
     value, error_var = remove_each_station(method, stations)
     assert method._leave_one_out(stations) is not None
     assert np.allclose(result.value, value, equal_nan=True, rtol=1e-9, atol=1e-11)
@@ -337,3 +338,13 @@ def test_scores_warn_when_no_station_has_enough_days(network):
     result = leave_one_out(NearestNeighbours(3), network)
     with pytest.warns(UserWarning, match="min_days = 365"):
         assert scores(result)["rmse"].isna().all()
+
+
+def test_leave_one_out_does_not_modify_the_method(network):
+    method = OptimalInterpolation()
+    leave_one_out(method, network)
+    assert method.ecf_params_ is None
+    fitted = OptimalInterpolation(ecf_form="exponential").fit(network.subset(np.arange(10)))
+    params = dict(fitted.ecf_params_)
+    leave_one_out(fitted, network)
+    assert fitted.ecf_params_ == params

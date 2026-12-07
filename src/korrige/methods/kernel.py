@@ -1,6 +1,6 @@
 """Gaussian-process interpolation with any covariance kernel that follows the scikit-learn kernel protocol.
 
-korrige never imports scikit-learn: the user builds the kernel, for instance from `sklearn.gaussian_process.kernels`, and passes it. A kernel is any object with `kernel(X, Y=None, eval_gradient=False)`, `diag(X)`, `theta`, `bounds`, `hyperparameters` and `clone_with_theta(theta)`, as defined by scikit-learn. `kernel(X)` returns the covariance of the observations, measurement noise included (a `WhiteKernel` term), and `kernel(X, Y)` the covariance of the true values, without the noise.
+korrige never imports scikit-learn: the user builds the kernel, for instance from `sklearn.gaussian_process.kernels`, and passes it. The arguments and fitted attributes that `sklearn.gaussian_process.GaussianProcessRegressor` also has (`kernel`, `optimizer`, `n_restarts_optimizer`, `random_state`, `kernel_`, `log_marginal_likelihood_value_`) have the same meaning. A kernel is any object with `kernel(X, Y=None, eval_gradient=False)`, `diag(X)`, `theta`, `bounds`, `hyperparameters` and `clone_with_theta(theta)`, as defined by scikit-learn. `kernel(X)` returns the covariance of the observations, measurement noise included (a `WhiteKernel` term), and `kernel(X, Y)` the covariance of the true values, without the noise.
 """
 
 from __future__ import annotations
@@ -19,6 +19,17 @@ from .base import Field, LinearInterpolator, Prediction, Solver, check_finite, c
 from .kriging import Constraint, _check_constraint, covariance_leave_one_out, covariance_solver
 
 logger = logging.getLogger(__name__)
+
+def _random_state(seed: Any) -> np.random.RandomState:
+    """Same as sklearn.utils.check_random_state: the global generator for None, a new one for an integer, the instance itself otherwise."""
+    if seed is None:
+        return np.random.mtrand._rand
+    if isinstance(seed, (int, np.integer)):
+        return np.random.RandomState(seed)
+    if isinstance(seed, np.random.RandomState):
+        return seed
+    raise ValueError(f"{seed!r} cannot be used to seed a numpy.random.RandomState instance")
+
 
 # Largest number of float64 values held at once by the batched likelihood (about 256 MB)
 _BATCH_VALUES = 32_000_000
@@ -114,7 +125,7 @@ class KernelInterpolation(LinearInterpolator):
 
     `fit` maximises the sum over days of the log likelihood of the field observed that day, with one set of hyperparameters for all days. `predict` then conditions the field of each day on the stations observed that day, as the other methods do. With the simple constraint, the field has zero mean, as the departures in optimal interpolation. With a kernel `C(s²_b) * Matern(nu=0.5, length_scale=L) + WhiteKernel(r s²_b)`, the estimates and variances are those of `OptimalInterpolation(ecf_form="exponential", ratio_var_bg=r, ecf_params={"r0": 1, "l": L})`; `nu=1.5` and a length scale L·sqrt(3) give the SOAR form.
 
-    What the kernel adds: hyperparameters fitted by likelihood rather than chosen, including the measurement noise; terms that add up, such as a `ConstantKernel` for an error shared by all stations on a day; inputs other than the coordinates, with one length scale per input.
+    What the kernel adds: hyperparameters fitted by maximum likelihood, including the variance of the white-noise term, the observation error that `OptimalInterpolation` takes from `ratio_var_bg` (fix it in the kernel to set it yourself); terms that add up, such as a `ConstantKernel` for an error shared by all stations on a day; inputs other than the coordinates, with one length scale per input.
 
     Parameters
     ----------
@@ -130,30 +141,35 @@ class KernelInterpolation(LinearInterpolator):
         Number of nearest observed stations used for each target, nearest in `distance`. None: all of them.
     distance : callable
         Distance used to select the neighbours only.
-    n_restarts : int
-        Additional starts of the optimiser, drawn uniformly within the bounds of log theta, as `n_restarts_optimizer` in scikit-learn.
-    seed : int
-        Seed of the additional starts.
+    optimizer : "fmin_l_bfgs_b", callable or None
+        As in `GaussianProcessRegressor`: L-BFGS-B from scipy, a callable `optimizer(obj_func, initial_theta, bounds) -> (theta_opt, func_min)` that minimises `obj_func(theta, eval_gradient=True)`, the negative log-likelihood, or None to keep the hyperparameters of the kernel.
+    n_restarts_optimizer : int
+        As in `GaussianProcessRegressor`: number of additional runs of the optimiser, from theta drawn uniformly within the bounds of log theta, which must then be finite.
+    random_state : int, numpy RandomState or None
+        As in `GaussianProcessRegressor`: random generator of the additional starts.
     """
 
     field: Field = "departure"
 
-    def __init__(self, kernel: Any, features: Sequence[str] = ("x", "y"), field: Field = "departure", constraint: Constraint = "simple", n_neighbours: int | None = None, distance: Distance = euclidean, n_restarts: int = 0, seed: int = 0, label: str | None = None):
+    def __init__(self, kernel: Any, features: Sequence[str] = ("x", "y"), field: Field = "departure", constraint: Constraint = "simple", n_neighbours: int | None = None, distance: Distance = euclidean, *, optimizer: Any = "fmin_l_bfgs_b", n_restarts_optimizer: int = 0, random_state: Any = None, label: str | None = None):
         missing = [name for name in ("theta", "bounds", "clone_with_theta", "diag", "hyperparameters") if not hasattr(kernel, name)]
         if missing or not callable(kernel):
             raise TypeError(f"kernel must follow the scikit-learn kernel protocol, for instance a kernel of sklearn.gaussian_process.kernels; missing: {missing or ['__call__']}")
         _check_constraint(constraint, field)
         check_neighbours(n_neighbours)
-        if n_restarts < 0:
-            raise ValueError(f"n_restarts must not be negative, got {n_restarts}")
+        if n_restarts_optimizer < 0:
+            raise ValueError(f"n_restarts_optimizer must not be negative, got {n_restarts_optimizer}")
+        if not (optimizer is None or optimizer == "fmin_l_bfgs_b" or callable(optimizer)):
+            raise ValueError(f"Unknown optimizer {optimizer}.")
         self.kernel = kernel
         self.features = tuple(features)
         self.field = field
         self.constraint = constraint
         self.n_neighbours = n_neighbours
         self.distance = distance
-        self.n_restarts = n_restarts
-        self.seed = seed
+        self.optimizer = optimizer
+        self.n_restarts_optimizer = n_restarts_optimizer
+        self.random_state = random_state
         self.label = label
         self.kernel_: Any = None
 
@@ -162,45 +178,50 @@ class KernelInterpolation(LinearInterpolator):
         return f"KernelInterpolation({self.kernel_ or self.kernel}, features={list(self.features)}, field={self.field}{extra})"
 
     def fit(self, stations: Sites) -> KernelInterpolation:
-        """Fits the free hyperparameters of the kernel. `kernel_` holds the fitted kernel and `log_likelihood_` the summed log likelihood, constant term included."""
+        """Fits the free hyperparameters of the kernel, as `GaussianProcessRegressor.fit` does, with the log-likelihood summed over days. `kernel_` holds the fitted kernel and `log_marginal_likelihood_value_` its log-likelihood."""
         field = self._station_field(stations)
         observed = np.isfinite(field).any(axis=1)
         if observed.sum() < 2:
             raise ValueError("Fitting the kernel needs at least two observed stations")
         X = site_features(stations, self.features)[observed]
         patterns = _patterns(field[observed])
-        kernel = self.kernel
-        if kernel.theta.size:
+        constant = 0.5 * float(np.isfinite(field).sum()) * np.log(2.0 * np.pi)
+        kernel = self.kernel.clone_with_theta(self.kernel.theta)
+
+        def obj_func(theta, eval_gradient=True):
+            value, gradient = negative_log_likelihood(kernel, X, patterns, theta)
+            return (value + constant, gradient) if eval_gradient else value + constant
+
+        if self.optimizer is not None and kernel.n_dims > 0:
             bounds = np.asarray(kernel.bounds, dtype=float)
-            rng = np.random.default_rng(self.seed)
-            starts = [kernel.theta] + [rng.uniform(bounds[:, 0], bounds[:, 1]) for _ in range(self.n_restarts)]
-            best = None
-            for start in starts:
-                result = minimize(lambda theta: negative_log_likelihood(kernel, X, patterns, theta), start, jac=True, bounds=bounds, method="L-BFGS-B")
-                if np.isfinite(result.fun) and (best is None or result.fun < best.fun):
-                    best = result
-            if best is None:
+            optima = [self._constrained_optimization(obj_func, kernel.theta, bounds)]
+            if self.n_restarts_optimizer > 0:
+                if not np.isfinite(bounds).all():
+                    raise ValueError("Multiple optimizer restarts (n_restarts_optimizer>0) requires that all bounds are finite.")
+                rng = _random_state(self.random_state)
+                for _ in range(self.n_restarts_optimizer):
+                    optima.append(self._constrained_optimization(obj_func, rng.uniform(bounds[:, 0], bounds[:, 1]), bounds))
+            values = [value for _, value in optima]
+            if not np.isfinite(np.min(values)):
                 raise ValueError("The likelihood could not be evaluated: the covariance of the stations is singular for every start")
-            if not best.success:
-                warnings.warn(f"Kernel optimisation did not converge ({best.message}).", stacklevel=2)
-            kernel = kernel.clone_with_theta(best.x)
-            self._warn_at_bounds(kernel, best.x, bounds)
-            nll = best.fun
+            kernel = kernel.clone_with_theta(optima[int(np.argmin(values))][0])
+            if hasattr(kernel, "_check_bounds_params"):
+                kernel._check_bounds_params()
+            self.log_marginal_likelihood_value_ = -float(np.min(values))
         else:
-            nll, _ = negative_log_likelihood(kernel, X, patterns, kernel.theta)
+            self.log_marginal_likelihood_value_ = -float(obj_func(kernel.theta, eval_gradient=False))
         self.kernel_ = kernel
-        n_values = float(np.isfinite(field).sum())
-        self.log_likelihood_ = -float(nll) - 0.5 * n_values * np.log(2.0 * np.pi)
         self.obs_error_var_, self.prior_var_ = self._noise_and_prior(X)
-        logger.info("%s: %s, log likelihood %.1f", self.name, kernel, self.log_likelihood_)
+        logger.info("%s: %s, log-likelihood %.1f", self.name, kernel, self.log_marginal_likelihood_value_)
         return self
 
-    @staticmethod
-    def _warn_at_bounds(kernel: Any, theta: np.ndarray, bounds: np.ndarray) -> None:
-        names = [h.name for h in kernel.hyperparameters if not h.fixed for _ in range(h.n_elements)]
-        for name, value, (low, high) in zip(names, theta, bounds, strict=True):
-            if min(value - low, high - value) <= 1e-3 * (high - low):
-                warnings.warn(f"Kernel hyperparameter {name} = {np.exp(value):.4g} at the bound [{np.exp(low):.4g}, {np.exp(high):.4g}]: the optimum is set by the bound rather than by the data.", stacklevel=3)
+    def _constrained_optimization(self, obj_func, initial_theta, bounds):
+        if self.optimizer == "fmin_l_bfgs_b":
+            result = minimize(obj_func, initial_theta, method="L-BFGS-B", jac=True, bounds=bounds)
+            if not result.success:
+                warnings.warn(f"lbfgs failed to converge: {result.message}", stacklevel=3)
+            return result.x, result.fun
+        return self.optimizer(obj_func, initial_theta, bounds=bounds)
 
     def _noise_and_prior(self, X: np.ndarray) -> tuple[float, float]:
         """Measurement-error variance (white part of the kernel) and variance of the true value at a site, both constant for a stationary kernel."""

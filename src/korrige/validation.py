@@ -36,13 +36,14 @@ class LooResult:
 def leave_one_out(method: Interpolator, stations: Sites, refit: bool = False) -> LooResult:
     """Removes each station in turn and estimates it from the others, day by day.
 
-    With `refit=False`, the parameters are fitted once with all stations, as in the article: the validation is then slightly optimistic. With `refit=True`, they are refitted without the removed station, at the cost of one fit per station. Distances built from the stations (Gower ranges, normalisation scales) are not rebuilt.
+    The method passed is not modified: as `cross_val_score` in scikit-learn, the function fits a copy. With `refit=False`, the parameters are fitted once with all stations, as in the article: the validation is then slightly optimistic. With `refit=True`, they are refitted without the removed station, at the cost of one fit per station. Distances built from the stations (Gower ranges, normalisation scales) are not rebuilt.
 
     The target only receives its background, never its observation. Kriging methods that use all observed stations (`n_neighbours=None`) and are not refitted compute the same estimates in closed form, without one prediction per station.
     """
     started = time.perf_counter()
     if stations.obs is None:
         raise ValueError("Cross-validation requires observations")
+    method = copy.deepcopy(method)
     if not refit:
         method.fit(stations)
         prediction = method._leave_one_out(stations)
