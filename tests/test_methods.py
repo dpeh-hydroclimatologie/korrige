@@ -190,7 +190,7 @@ def test_daily_centred_correlation_needs_enough_stations_per_day(network):
     with pytest.raises(ValueError, match="at least 25 observed stations"):
         OptimalInterpolation(variogram_bins=25, ecf_estimator="daily_centred").fit(network.subset(np.arange(20)))
     with pytest.raises(ValueError, match="Unknown ECF estimator"):
-        OptimalInterpolation(ecf_estimator="centre_quotidien")
+        OptimalInterpolation(ecf_estimator="unknown")
 
 
 def test_imposed_parameters_come_from_a_larger_network(network):

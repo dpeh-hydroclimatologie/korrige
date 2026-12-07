@@ -1,6 +1,6 @@
 """Optimal interpolation of the departures from a background (Lachance-Cloutier et al., 2017).
 
-Port of `pyhydroclim.io_next.LachanceCloutierInterpolator`: same estimates and variances for given parameters, and same fitted parameters with `ecf_estimator="daily_centred"`. The distance is any callable of `korrige.distances`; the weight constraint and the neighbourhood are options shared with `OrdinaryKriging`.
+The distance is any callable of `korrige.distances`; the weight constraint and the neighbourhood are options shared with `OrdinaryKriging`.
 """
 
 from __future__ import annotations
@@ -25,8 +25,8 @@ EcfEstimator = Literal["variogram", "daily_centred", "centred_model"]
 def ecf(h: np.ndarray, r0: float, l: float, form: EcfForm) -> np.ndarray:
     """Error correlation function R(h).
 
-    "soar": R(h) = R0 (1 + h/L) exp(-h/L), equation 17 of the article (ecf_form = 1 in pyhydroclim).
-    "exponential": R(h) = R0 exp(-h/L), operational MATLAB code (ecf_form = 2 in pyhydroclim).
+    "soar": R(h) = R0 (1 + h/L) exp(-h/L), equation 17 of the article.
+    "exponential": R(h) = R0 exp(-h/L).
     """
     if form == "soar":
         return r0 * (1.0 + h / l) * np.exp(-h / l)
@@ -55,7 +55,7 @@ class OptimalInterpolation(LinearInterpolator):
     l_bounds : tuple or None
         Bounds of L in the unit of the distance. If None, `l_bounds_fraction` times the largest distance of the variogram.
     l_bounds_fraction : tuple
-        Relative bounds of L, used when `l_bounds` is None (hmax_mult_range_bounds in pyhydroclim, where the default is (0.1, 0.5)).
+        Relative bounds of L, used when `l_bounds` is None.
     hmax_divider : float
         The largest distance of the variogram is the largest station distance divided by this number.
     normalize_variogram : bool
@@ -68,7 +68,7 @@ class OptimalInterpolation(LinearInterpolator):
         How R0 and L are estimated. Unused when `ecf_params` is given.
 
         - "variogram" (default) pools pairs and days and fits gamma(h) = sigma² (1 - R(h)). An error shared by all stations on a day stays in the variogram: it keeps the correlation high at long distance and lengthens L.
-        - "daily_centred" centres the departures on their spatial mean day by day and fits R(h) to the empirical correlation, see `daily_centred_correlation`. Same as "centre_quotidien" in pyhydroclim. The centring removes the shared error, but it also removes part of the correlated error and makes the correlation negative at long distance, which R(h) cannot follow: L is underestimated unless it is much shorter than the extent of the network.
+        - "daily_centred" centres the departures on their spatial mean day by day and fits R(h) to the empirical correlation, see `daily_centred_correlation`. The centring removes the shared error, but it also removes part of the correlated error and makes the correlation negative at long distance, which R(h) cannot follow: L is underestimated unless it is much shorter than the extent of the network.
         - "centred_model" uses the same empirical correlation and fits it with what R(h) becomes once centred the same way, see `centred_class_correlation`. It is not biased by the centring nor by a shared error. With a shared error, prefer `constraint="ordinary"`, since the fitted R(h) leaves that error out.
 
         Both centred estimators need days with at least `variogram_bins` observed stations.

@@ -63,8 +63,6 @@ def binned_variogram(distances: np.ndarray, departures: np.ndarray, n_bins: int,
     """Empirical variogram of the departures, classes of equal width.
 
     For a station pair and a day, gamma is half the squared difference of the two departures. Classes run from 0 to hmax, the largest station distance divided by `hmax_divider`; farther pairs are left out. In each class, gamma is the mean over pairs and days where both departures exist. An empty class gives NaN.
-
-    `LachanceCloutierInterpolator` of pyhydroclim puts the pairs beyond hmax in the last class, which then holds pairs much farther apart than its centre says. The two variograms differ in that class only.
     """
     n = distances.shape[0]
     iu, ju = np.triu_indices(n, k=1)
@@ -113,7 +111,7 @@ def centred_class_correlation(correlation: np.ndarray, iu: np.ndarray, ju: np.nd
 
 
 def daily_centred_correlation(distances: np.ndarray, departures: np.ndarray, n_bins: int, hmax_divider: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Empirical correlation of the departures centred day by day (`ecf_estimator="centre_quotidien"` of `LachanceCloutierInterpolator`, from the MATLAB code).
+    """Empirical correlation of the departures centred day by day (`ecf_estimator="daily_centred"`).
 
     On each day with at least `n_bins` observed stations and a positive variance, the departures are centred on their spatial mean and the product of each pair of distinct stations is divided by the spatial variance of the day. Pairs at least as far as the largest station distance divided by `hmax_divider` are left out. The others fall into `n_bins` classes of equal count, from the distance quantiles. The correlation of a class is the mean over days of the daily mean.
 

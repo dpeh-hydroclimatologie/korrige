@@ -5,7 +5,7 @@ from importlib.metadata import PackageNotFoundError, version
 
 from . import distances
 from .distances import DistanceMatrix
-from .methods import Background, Interpolator, LinearInterpolator, NearestNeighbours, OptimalInterpolation, OrdinaryKriging, Prediction
+from .methods import Background, Interpolator, KernelInterpolation, LinearInterpolator, NearestNeighbours, OptimalInterpolation, OrdinaryKriging, Prediction
 from .sites import GeographicCoordinatesWarning, Sites
 from .validation import LooResult, leave_one_out, scores
 
@@ -14,6 +14,7 @@ __all__ = [
     "DistanceMatrix",
     "GeographicCoordinatesWarning",
     "Interpolator",
+    "KernelInterpolation",
     "LinearInterpolator",
     "LooResult",
     "NearestNeighbours",

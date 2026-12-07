@@ -20,6 +20,10 @@ dependencies = [
     "pandas>=2.2",
 ]
 
+[project.optional-dependencies]
+# Kernels of KernelInterpolation; korrige itself never imports scikit-learn
+gp = ["scikit-learn"]
+
 [project.urls]
 Repository = "https://github.com/dpeh-hydroclimatologie/korrige"
 Issues = "https://github.com/dpeh-hydroclimatologie/korrige/issues"
@@ -46,7 +50,6 @@ scipy = "*"
 pandas = "*"
 pyproj = "*"
 xarray = "*"
-# zarr 3 ne lit pas les zarr v2 de la chaîne RQH
 zarr = ">=2.13,<3"
 netcdf4 = "*"
 pytest = "*"
@@ -55,6 +58,8 @@ matplotlib-base = "*"
 pooch = "*"
 ipykernel = "*"
 nbclient = "*"
+# Kernels of KernelInterpolation, in the tests and the temperature notebook
+scikit-learn = "*"
 
 [tool.pixi.pypi-dependencies]
 korrige = { path = ".", editable = true }
