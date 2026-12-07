@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import logging
 import time
+import warnings
 from dataclasses import dataclass
 
 import numpy as np
@@ -37,14 +38,19 @@ def leave_one_out(method: Interpolator, stations: Sites, refit: bool = False) ->
 
     With `refit=False`, the parameters are fitted once with all stations, as in the article: the validation is then slightly optimistic. With `refit=True`, they are refitted without the removed station, at the cost of one fit per station. Distances built from the stations (Gower ranges, normalisation scales) are not rebuilt.
 
-    The target only receives its background, never its observation.
+    The target only receives its background, never its observation. Kriging methods that use all observed stations (`n_neighbours=None`) and are not refitted compute the same estimates in closed form, without one prediction per station.
     """
     started = time.perf_counter()
-    if not refit:
-        method.fit(stations)
-    n = stations.n
     if stations.obs is None:
         raise ValueError("Cross-validation requires observations")
+    if not refit:
+        method.fit(stations)
+        prediction = method._leave_one_out(stations)
+        if prediction is not None:
+            seconds = time.perf_counter() - started
+            logger.info("%s: cross-validation in %.1f s", method.name, seconds)
+            return LooResult(method.name, stations.ids, stations.time, stations.obs, prediction.value, prediction.error_var, prediction.obs_error_var, refit, seconds)
+    n = stations.n
     estimate = np.full_like(stations.obs, np.nan)
     error_var = None
     obs_error_var = 0.0
@@ -91,6 +97,8 @@ def scores(result: LooResult, min_days: int = 365) -> pd.DataFrame:
                 zs = zs[np.isfinite(zs)]
                 row.update(coverage_50=float(np.mean(np.abs(zs) <= norm.ppf(0.75))), coverage_90=float(np.mean(np.abs(zs) <= norm.ppf(0.95))))
         rows.append(row)
+    if rows and max(int(ok.sum()) for ok in np.isfinite(result.obs) & np.isfinite(result.value)) < min_days:
+        warnings.warn(f"No station has min_days = {min_days} days with both an observation and an estimate: every score is NaN. Lower min_days.", stacklevel=2)
     score_columns = ["bias", "rmse", "mae", "r", "coverage_50", "coverage_90"]
     table = pd.DataFrame(rows, columns=["method", "station", "n_days", *score_columns])
     return table.astype({"n_days": "int64", **{name: "float64" for name in score_columns}})

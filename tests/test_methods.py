@@ -7,7 +7,8 @@ from korrige import Background, NearestNeighbours, OptimalInterpolation, Ordinar
 from korrige.distances import euclidean, gower, gower_ranges, median_distance, weighted_sum
 from korrige.hydro import TopKriging, bounding_box
 from korrige.hydro import scores as hydro_scores
-from korrige.methods.kriging import krige, ordinary_kriging_variogram
+from korrige.methods.kriging import covariance_solver, krige, ordinary_kriging_variogram
+from korrige.variogram import binned_variogram
 
 
 def split(network, k=0):
@@ -178,7 +179,8 @@ def test_daily_centred_correlation_ignores_the_error_shared_by_all_stations(netw
     shift = np.random.default_rng(5).normal(0, 1.0, network.n_times)
     shifted = replace(network, obs=network.obs + shift, check_coordinates=False)
     options = {"ecf_form": "exponential", "variogram_bins": 10, "ecf_estimator": "daily_centred"}
-    a, b = OptimalInterpolation(**options).fit(network), OptimalInterpolation(**options).fit(shifted)
+    with pytest.warns(UserWarning, match="ECF parameter r0"):
+        a, b = OptimalInterpolation(**options).fit(network), OptimalInterpolation(**options).fit(shifted)
     assert np.allclose(a.correlogram_[1], b.correlogram_[1])
     assert np.isclose(a.ecf_params_["l"], b.ecf_params_["l"])
     assert np.isclose(a.correlogram_[2].sum(), 1.0)
@@ -196,3 +198,142 @@ def test_imposed_parameters_come_from_a_larger_network(network):
     region = OptimalInterpolation(ecf_params=province.ecf_params_, ecf_estimator="daily_centred", variogram_bins=25).fit(network.subset(np.arange(8)))
     assert region.ecf_params_ == province.ecf_params_
     assert region.correlogram_ is None
+
+
+def correlated_network(n_stations: int = 60, n_days: int = 365, length_scale: float = 80.0, shared_sd: float = 0.0, seed: int = 0) -> Sites:
+    """Departures of exponential correlation and unit variance, a measurement noise of variance 0.25 and an error shared by all stations on a day."""
+    rng = np.random.default_rng(seed)
+    x, y = rng.uniform(0, 400, n_stations), rng.uniform(0, 400, n_stations)
+    chol = np.linalg.cholesky(np.exp(-np.hypot(x[:, None] - x[None], y[:, None] - y[None]) / length_scale) + 1e-10 * np.eye(n_stations))
+    background = rng.normal(size=(n_stations, n_days))
+    obs = background + chol @ rng.normal(size=(n_stations, n_days)) + shared_sd * rng.normal(size=(1, n_days)) + rng.normal(0, 0.5, (n_stations, n_days))
+    return Sites(ids=np.arange(n_stations), x=x, y=y, obs=obs, background=background)
+
+
+@pytest.mark.parametrize("shared_sd", [0.0, 1.0])
+def test_centred_model_recovers_the_correlation_length_that_daily_centred_underestimates(shared_sd):
+    stations = correlated_network(shared_sd=shared_sd)
+    options = {"ecf_form": "exponential", "l_bounds": (2.0, 5000.0)}
+    with pytest.warns(UserWarning, match="ECF parameter r0"):
+        biased = OptimalInterpolation(ecf_estimator="daily_centred", **options).fit(stations)
+    fitted = OptimalInterpolation(ecf_estimator="centred_model", **options).fit(stations)
+    assert biased.ecf_params_["l"] < 50.0
+    assert 65.0 < fitted.ecf_params_["l"] < 95.0
+    assert 0.7 < fitted.ecf_params_["r0"] < 0.9
+    assert fitted.correlogram_fit_.shape == fitted.correlogram_[1].shape
+
+
+def test_pooled_variogram_leaves_out_the_pairs_beyond_hmax():
+    distances = np.array([[0.0, 1.0, 10.0], [1.0, 0.0, 9.0], [10.0, 9.0, 0.0]])
+    departures = np.array([[0.0, 0.0], [1.0, -1.0], [50.0, -50.0]])
+    centers, gamma = binned_variogram(distances, departures, n_bins=2, hmax_divider=2.0)
+    assert np.allclose(centers, [1.25, 3.75])
+    assert np.isclose(gamma[0], 0.5) and np.isnan(gamma[1])
+
+
+def test_correlation_that_is_not_positive_definite_warns(network):
+    g = gower(gower_ranges(network.table, ["log_drainage_area", "mean_elevation_m"]))
+    with pytest.warns(UserWarning, match="not positive definite"):
+        OptimalInterpolation(distance=g, ecf_form="soar", ecf_params={"r0": 1.0, "l": 0.3}).fit(network)
+
+
+def remove_each_station(method, stations):
+    """Leave-one-out by one prediction per station, the reference for the closed form."""
+    value, error_var = np.empty_like(stations.obs), np.empty_like(stations.obs)
+    for k in range(stations.n):
+        prediction = method.predict(stations.subset(np.arange(stations.n) != k), stations.subset([k]).drop_observations())
+        value[k], error_var[k] = prediction.value[0], prediction.error_var[0]
+    return value, error_var
+
+
+@pytest.mark.parametrize(
+    "method",
+    [
+        OptimalInterpolation(ecf_form="exponential"),
+        OptimalInterpolation(constraint="ordinary"),
+        OptimalInterpolation(distance=bounding_box, ecf_form="exponential", normalize_variogram=False),
+        OrdinaryKriging(n_neighbours=None),
+        OrdinaryKriging(n_neighbours=None, field="departure", constraint="simple"),
+    ],
+)
+def test_closed_form_leave_one_out_equals_removing_each_station(network, method):
+    obs = network.obs.copy()
+    obs[:, 0] = np.nan
+    obs[1:, 1] = np.nan
+    obs[0, 1] = -4.0
+    stations = replace(network, obs=obs)
+    result = leave_one_out(method, stations)
+    value, error_var = remove_each_station(method, stations)
+    assert method._leave_one_out(stations) is not None
+    assert np.allclose(result.value, value, equal_nan=True, rtol=1e-9, atol=1e-11)
+    assert np.allclose(result.error_var, error_var, equal_nan=True, rtol=1e-9, atol=1e-11)
+
+
+def test_local_methods_have_no_closed_form_leave_one_out(network):
+    assert OptimalInterpolation(n_neighbours=5).fit(network)._leave_one_out(network) is None
+    assert OrdinaryKriging().fit(network)._leave_one_out(network) is None
+
+
+@pytest.mark.parametrize("constraint", ["simple", "ordinary"])
+def test_neighbourhood_solver_equals_one_system_per_target(constraint):
+    rng = np.random.default_rng(7)
+    xy, targets = rng.uniform(0, 100, (12, 2)), rng.uniform(0, 100, (9, 2))
+    d_oo = np.linalg.norm(xy[:, None] - xy[None], axis=-1)
+    d_to = np.linalg.norm(targets[:, None] - xy[None], axis=-1)
+    valid = np.ones(12, dtype=bool)
+    valid[[2, 7]] = False
+    weights, variance = covariance_solver(np.exp(-d_oo / 30.0), np.exp(-d_to / 30.0), d_to, 4, 0.2, 1.0, constraint, scale=3.0)(valid)
+    kept = np.flatnonzero(valid)
+    for t in range(9):
+        nearest = kept[np.argsort(d_to[t, kept])[:4]]
+        w, v = krige(np.exp(-d_oo[np.ix_(nearest, nearest)] / 30.0), np.exp(-d_to[[t]][:, nearest] / 30.0), 0.2, 1.0, constraint)
+        expected = np.zeros(12)
+        expected[nearest] = w[0]
+        assert np.allclose(weights[t], expected[kept])
+        assert np.isclose(variance[t], 3.0 * v[0])
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda: OptimalInterpolation(n_neighbours=0),
+        lambda: OrdinaryKriging(n_neighbours=0),
+        lambda: TopKriging(n_neighbours=0),
+        lambda: OptimalInterpolation(ecf_form="gaussian"),
+        lambda: OptimalInterpolation(ratio_var_bg=-0.1),
+        lambda: OptimalInterpolation(l_bounds=(0.0, 100.0)),
+        lambda: OptimalInterpolation(l_bounds=(100.0, 10.0)),
+        lambda: OptimalInterpolation(r0_bounds=(0.9, 0.5)),
+        lambda: OrdinaryKriging(obs_error_var=-1.0),
+    ],
+)
+def test_invalid_options_are_refused_at_construction(build):
+    with pytest.raises(ValueError):
+        build()
+
+
+def test_fitting_needs_station_pairs(network):
+    with pytest.raises(ValueError, match="at least two stations"):
+        OptimalInterpolation().fit(network.subset([0]))
+    with pytest.raises(ValueError, match="at least two stations"):
+        OrdinaryKriging().fit(network.subset([0]))
+    with pytest.raises(ValueError, match="No pair of stations"):
+        OrdinaryKriging().fit(replace(network.subset([0, 1]), obs=np.where(np.arange(150) % 2 == np.arange(2)[:, None], network.obs[:2], np.nan)))
+    assert OptimalInterpolation(ecf_params={"r0": 1.0, "l": 50.0}).fit(network.subset([0])).variogram_ is None
+
+
+def test_stations_and_targets_must_cover_the_same_days(network):
+    method = OptimalInterpolation(ecf_params={"r0": 1.0, "l": 50.0}).fit(network)
+    targets = network.subset([0, 1]).drop_observations()
+    with pytest.raises(ValueError, match="150 days and targets have 100"):
+        method.predict(network, replace(targets, background=targets.background[:, :100]))
+    days = np.arange(network.n_times)
+    with pytest.raises(ValueError, match="same dates"):
+        method.predict(replace(network, time=days), replace(targets, time=days + 1))
+    assert method.predict(replace(network, time=days), replace(targets, time=days)).value.shape == (2, 150)
+
+
+def test_scores_warn_when_no_station_has_enough_days(network):
+    result = leave_one_out(NearestNeighbours(3), network)
+    with pytest.warns(UserWarning, match="min_days = 365"):
+        assert scores(result)["rmse"].isna().all()

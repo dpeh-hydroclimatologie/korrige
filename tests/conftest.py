@@ -6,7 +6,7 @@ from korrige import Sites
 
 
 def synthetic_network(n_stations: int = 30, n_days: int = 150, length_scale: float = 80.0, seed: int = 1, missing: float = 0.1) -> Sites:
-    """Réseau fictif : l'erreur du modèle est un champ gaussien de corrélation exponentielle, la mesure ajoute un bruit de 0,05."""
+    """Synthetic network: the model error is a Gaussian field of exponential correlation, and the measurement adds a noise of standard deviation 0.05."""
     rng = np.random.default_rng(seed)
     x, y = rng.uniform(0, 300, n_stations), rng.uniform(0, 300, n_stations)
     area = np.exp(rng.normal(6.5, 1.0, n_stations))

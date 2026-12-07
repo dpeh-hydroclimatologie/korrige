@@ -47,6 +47,10 @@ class Interpolator(ABC):
     @abstractmethod
     def predict(self, stations: Sites, targets: Sites) -> Prediction: ...
 
+    def _leave_one_out(self, stations: Sites) -> Prediction | None:
+        """Estimate of every station from the others, when the method can compute it without one prediction per station. None otherwise: `korrige.leave_one_out` then removes the stations one by one."""
+        return None
+
     def _station_field(self, stations: Sites) -> np.ndarray:
         if stations.obs is None:
             raise ValueError("Stations must carry observations")
@@ -80,12 +84,17 @@ class LinearInterpolator(Interpolator):
 
     def predict(self, stations: Sites, targets: Sites) -> Prediction:
         field = self._station_field(stations)
+        check_same_days(stations, targets)
         estimate, variance = apply_daily(field, targets.n, self._solver(stations, targets))
+        return self._prediction(estimate, variance, targets.background)
+
+    def _prediction(self, estimate: np.ndarray, variance: np.ndarray, background: np.ndarray | None) -> Prediction:
+        """Turns the interpolated field into a prediction: with "departure", adds the background, and where no station is observed returns the background with the prior variance."""
         if self.field == "departure":
-            if targets.background is None:
+            if background is None:
                 raise ValueError("Targets must carry the background to interpolate the departures")
             empty = ~np.isfinite(estimate)
-            estimate = np.where(empty, 0.0, estimate) + targets.background
+            estimate = np.where(empty, 0.0, estimate) + background
             if self.prior_var_ is not None:
                 variance = np.where(empty, self.prior_var_, variance)
         has_variance = np.isfinite(variance).any() or (self.field == "departure" and self.prior_var_ is not None)
@@ -123,6 +132,19 @@ def nearest_valid(distances: np.ndarray, valid: np.ndarray, k: int | None) -> np
     part = np.argpartition(d, k - 1, axis=1)[:, :k]
     order = np.argsort(np.take_along_axis(d, part, axis=1), axis=1)
     return np.take_along_axis(part, order, axis=1)
+
+
+def check_same_days(stations: Sites, targets: Sites) -> None:
+    """Stations and targets must cover the same days: same number, and same dates when both carry `time`."""
+    if targets.n_times is not None and targets.n_times != stations.n_times:
+        raise ValueError(f"Stations have {stations.n_times} days and targets have {targets.n_times}")
+    if stations.time is not None and targets.time is not None and not np.array_equal(np.asarray(stations.time), np.asarray(targets.time)):
+        raise ValueError("Stations and targets do not have the same dates")
+
+
+def check_neighbours(n_neighbours: int | None) -> None:
+    if n_neighbours is not None and n_neighbours < 1:
+        raise ValueError(f"n_neighbours must be at least 1, or None for all observed stations, got {n_neighbours}")
 
 
 def check_finite(distances: np.ndarray, label: str) -> np.ndarray:

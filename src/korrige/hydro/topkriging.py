@@ -8,7 +8,7 @@ import numpy as np
 from scipy.optimize import differential_evolution
 
 from ..distances import Distance, euclidean
-from ..methods.base import Field, LinearInterpolator, Solver, check_finite
+from ..methods.base import Field, LinearInterpolator, Solver, check_finite, check_neighbours
 from ..methods.kriging import local_solver, ordinary_kriging_variogram
 from ..sites import Sites
 from ..variogram import mean_daily_variance, pair_semivariance
@@ -43,6 +43,9 @@ class TopKriging(LinearInterpolator):
     """
 
     def __init__(self, n_neighbours: int | None = 5, field: Field = "value", obs_error_var: float = 0.01, n_points: int = 5, area_classes: int = 3, distance_classes: int = 10, point_variogram: dict[str, float] | None = None, distance: Distance = euclidean, seed: int = 0, label: str | None = None):
+        check_neighbours(n_neighbours)
+        if obs_error_var < 0:
+            raise ValueError(f"obs_error_var must not be negative, got {obs_error_var}")
         self.n_neighbours = n_neighbours
         self.field = field
         self.obs_error_var = obs_error_var
@@ -81,7 +84,7 @@ class TopKriging(LinearInterpolator):
         return (p["a"], p["b"], p["c"], p["d"])
 
     def fit(self, stations: Sites) -> TopKriging:
-        stations.require_area("TopKriging")
+        area = stations.require_area("TopKriging")
         field = self._station_field(stations)
         self.field_variance_ = mean_daily_variance(field)
         self.obs_error_var_ = self.obs_error_var
@@ -91,13 +94,13 @@ class TopKriging(LinearInterpolator):
             return self
         gamma_pairs, count = pair_semivariance(field)
         distances = euclidean(stations, stations)
-        edges = np.quantile(stations.area, np.linspace(0, 1, self.area_classes + 1)[1:-1])
-        area_class = np.searchsorted(edges, stations.area, side="right")
+        edges = np.quantile(area, np.linspace(0, 1, self.area_classes + 1)[1:-1])
+        area_class = np.searchsorted(edges, area, side="right")
         iu, ju = np.triu_indices(stations.n, k=1)
         keep = np.isfinite(gamma_pairs[iu, ju])
         iu, ju = iu[keep], ju[keep]
-        small = np.where(stations.area[iu] <= stations.area[ju], iu, ju)
-        large = np.where(stations.area[iu] <= stations.area[ju], ju, iu)
+        small = np.where(area[iu] <= area[ju], iu, ju)
+        large = np.where(area[iu] <= area[ju], ju, iu)
         points = []
         for ca in range(self.area_classes):
             for cb in range(ca, self.area_classes):
@@ -107,7 +110,7 @@ class TopKriging(LinearInterpolator):
                 s, l = small[group], large[group]
                 h = distances[s, l]
                 for chunk in np.array_split(np.argsort(h), self.distance_classes):
-                    points.append((h[chunk].mean(), stations.area[s[chunk]].mean(), stations.area[l[chunk]].mean(), np.average(gamma_pairs[s[chunk], l[chunk]], weights=count[s[chunk], l[chunk]]), chunk.size))
+                    points.append((h[chunk].mean(), area[s[chunk]].mean(), area[l[chunk]].mean(), np.average(gamma_pairs[s[chunk], l[chunk]], weights=count[s[chunk], l[chunk]]), chunk.size))
         if not points:
             raise ValueError("Too few station pairs to fit the point variogram")
         experimental = np.array(points)
@@ -116,9 +119,11 @@ class TopKriging(LinearInterpolator):
         shifted = np.column_stack([h, np.zeros(len(h))])
         hmax = float(distances.max())
 
+        # Distances between the points of the two squares of each class: they do not depend on the parameters
+        lag = np.linalg.norm(np.sqrt(area_s)[:, None, None, None] * self._offsets[None, :, None, :] - (shifted[:, None, None, :] + np.sqrt(area_l)[:, None, None, None] * self._offsets[None, None, :, :]), axis=-1)
+
         def objective(log_params):
             params = (np.exp(log_params[0]), log_params[1], np.exp(log_params[2]), log_params[3])
-            lag = np.linalg.norm(np.sqrt(area_s)[:, None, None, None] * self._offsets[None, :, None, :] - (shifted[:, None, None, :] + np.sqrt(area_l)[:, None, None, None] * self._offsets[None, None, :, :]), axis=-1)
             model = point_variogram(lag, *params).mean(axis=(1, 2)) - 0.5 * (self._within(area_s, params) + self._within(area_l, params))
             return float(np.average((model - values) ** 2, weights=n_pairs))
 
@@ -133,12 +138,12 @@ class TopKriging(LinearInterpolator):
     def _solver(self, stations: Sites, targets: Sites) -> Solver:
         if self.point_variogram_ is None:
             raise RuntimeError("Call fit before predict")
-        stations.require_area("TopKriging")
-        targets.require_area("TopKriging")
+        station_area = stations.require_area("TopKriging")
+        target_area = targets.require_area("TopKriging")
         params = self._params()
-        gamma_oo = self.regularized(stations.coords, stations.area, stations.coords, stations.area, params)
+        gamma_oo = self.regularized(stations.coords, station_area, stations.coords, station_area, params)
         np.fill_diagonal(gamma_oo, 0.0)
-        gamma_to = self.regularized(targets.coords, targets.area, stations.coords, stations.area, params)
+        gamma_to = self.regularized(targets.coords, target_area, stations.coords, station_area, params)
         d_to = check_finite(self.distance(targets, stations), "target-station")
         noise = self.obs_error_var / self.field_variance_
 

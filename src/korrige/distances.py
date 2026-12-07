@@ -101,15 +101,18 @@ def weighted_sum(distances: Sequence[Distance], scales: Sequence[float], weights
 
     Combines geographic proximity and attribute similarity, for instance ``weighted_sum([euclidean, g], [median_distance(euclidean, stations), median_distance(g, stations)])``. With equal weights and median scales, each component weighs the same for a typical station pair. The result has no unit.
     """
-    scales = np.asarray(scales, dtype=float)
-    weights = np.ones(len(distances)) if weights is None else np.asarray(weights, dtype=float)
-    if not (len(distances) == len(scales) == len(weights)) or not distances:
+    scale = np.asarray(scales, dtype=float)
+    weight = np.ones(len(distances)) if weights is None else np.asarray(weights, dtype=float)
+    if not (len(distances) == len(scale) == len(weight)) or not distances:
         raise ValueError("distances, scales and weights must have the same non-zero length")
-    if np.any(~np.isfinite(scales) | (scales <= 0)):
-        raise ValueError(f"Invalid scales: {scales}")
+    if np.any(~np.isfinite(scale) | (scale <= 0)):
+        raise ValueError(f"Invalid scales: {scale}")
 
     def distance(a: Sites, b: Sites) -> np.ndarray:
-        return sum(w * f(a, b) / s for f, s, w in zip(distances, scales, weights))
+        total = np.zeros((a.n, b.n))
+        for f, s, w in zip(distances, scale, weight, strict=True):
+            total += w * f(a, b) / s
+        return total
 
     distance.__name__ = "weighted_sum(" + ", ".join(describe(f) for f in distances) + ")"
     return distance
@@ -121,7 +124,7 @@ class DistanceMatrix:
     `values[i, j]` is the distance between site `rows[i]` and site `cols[j]`. Called as a distance, it returns the block for the requested sites and raises KeyError when one is missing. For leave-one-out validation, a station-by-station matrix is enough. For a prediction, the rows must also hold the targets.
     """
 
-    def __init__(self, values: np.ndarray, rows: Sequence, cols: Sequence | None = None, name: str = "precomputed"):
+    def __init__(self, values: np.ndarray, rows: Sequence | np.ndarray, cols: Sequence | np.ndarray | None = None, name: str = "precomputed"):
         self.values = np.asarray(values, dtype=float)
         self.rows = np.asarray(rows)
         self.cols = self.rows if cols is None else np.asarray(cols)

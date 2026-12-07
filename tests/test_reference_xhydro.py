@@ -34,7 +34,7 @@ FORMS = [(3, "exponential"), (1, "soar")]
 
 def haversine_km(a: Sites, b: Sites) -> np.ndarray:
     """Great-circle distance of xhydro, with x as longitude and y as latitude in degrees."""
-    return haversine.haversine_vector(list(zip(a.y, a.x)), list(zip(b.y, b.x)), comb=True).T
+    return haversine.haversine_vector(list(zip(a.y, a.x, strict=True)), list(zip(b.y, b.x, strict=True)), comb=True).T
 
 
 @pytest.fixture(scope="module")

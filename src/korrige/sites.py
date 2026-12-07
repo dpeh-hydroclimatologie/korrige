@@ -22,11 +22,11 @@ def looks_geographic(x: np.ndarray, y: np.ndarray) -> bool:
     return bool((x.max() <= 180 and y.max() <= 90) or (x.max() <= 90 and y.max() <= 180))
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class Sites:
     """A set of sites.
 
-    `x` and `y` are projected coordinates, in any length unit. korrige does not project: do it beforehand. A `GeographicCoordinatesWarning` is raised when the coordinates look like degrees; `check_coordinates=False` turns the check off. `obs` and `background` have shape (sites, days) and hold the observed values and a first estimate of the same variable, for instance a model simulation. korrige does not transform values: pass them on the scale to be interpolated. `area` is optional, in the square of the coordinate unit; only the methods and distances that depend on the support of a site need it. `table` is a pandas DataFrame of metadata and attributes, one row per site in the order of `ids`. Rows are matched by position: the index of the table is dropped. Identifiers must be unique when a `DistanceMatrix` looks sites up.
+    `x` and `y` are projected coordinates, in any length unit. korrige does not project: do it beforehand. A `GeographicCoordinatesWarning` is raised when the coordinates look like degrees; `check_coordinates=False` turns the check off. `obs` and `background` have shape (sites, days) and hold the observed values and a first estimate of the same variable, for instance a model simulation. korrige does not transform values: pass them on the scale to be interpolated. `area` is optional, in the square of the coordinate unit; only the methods and distances that depend on the support of a site need it. `table` is a pandas DataFrame of metadata and attributes, one row per site in the order of `ids`. Rows are matched by position: the index of the table is dropped. Identifiers must be unique. `time` holds the dates of the days; when stations and targets both carry it, `predict` checks that they match.
     """
 
     ids: np.ndarray
@@ -54,6 +54,8 @@ class Sites:
         if self.area is not None and np.any(self.area <= 0):
             raise ValueError("All areas must be positive")
         object.__setattr__(self, "ids", np.asarray(self.ids))
+        if len(set(self.ids.tolist())) != n:
+            raise ValueError("Site identifiers must be unique")
         n_times = None
         for name in ("obs", "background"):
             value = getattr(self, name)

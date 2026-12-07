@@ -1,6 +1,7 @@
 """korrige: statistical interpolation of observations, with or without a background field."""
 
 from importlib import import_module
+from importlib.metadata import PackageNotFoundError, version
 
 from . import distances
 from .distances import DistanceMatrix
@@ -24,6 +25,16 @@ __all__ = [
     "leave_one_out",
     "scores",
 ]
+
+
+try:
+    __version__ = version("korrige")
+except PackageNotFoundError:
+    __version__ = "unknown"
+
+
+def __dir__() -> list[str]:
+    return sorted({*globals(), "hydro"})
 
 
 def __getattr__(name: str):

@@ -1,4 +1,7 @@
-"""Equivalence with `pyhydroclim.io_next.LachanceCloutierInterpolator`, when pyhydroclim can be imported."""
+"""Equivalence with `pyhydroclim.io_next.LachanceCloutierInterpolator`, when pyhydroclim can be imported.
+
+With the pooled variogram, korrige leaves out the station pairs beyond hmax, which pyhydroclim puts in the last class: the fitted parameters differ, so the test gives korrige those of pyhydroclim and compares the estimates. With the daily centred estimator, the fitted parameters are compared too.
+"""
 
 import warnings
 
@@ -21,7 +24,7 @@ def test_same_parameters_predictions_and_leave_one_out(network, form, distance, 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         reference.fit(network.y, network.x, network.area, q_obs, network.y, network.x, network.area, background_discharge=q_bg, background_discharge_obs=q_bg)
-        ours = OptimalInterpolation(distance=distance, ecf_form="soar" if form == 1 else "exponential", normalize_variogram=normalize, hmax_divider=3.0, ratio_var_bg=0.15, variogram_bins=10, ecf_estimator=estimator)
+        ours = OptimalInterpolation(distance=distance, ecf_form="soar" if form == 1 else "exponential", normalize_variogram=normalize, hmax_divider=3.0, ratio_var_bg=0.15, variogram_bins=10, l_bounds_fraction=(0.1, 0.5), ecf_estimator=estimator, ecf_params=dict(reference.ecf_params_) if estimator == "variogram" else None)
         result = leave_one_out(ours, network)
     assert np.isclose(ours.ecf_params_["r0"], reference.ecf_params_["r0"], rtol=1e-6)
     assert np.isclose(ours.ecf_params_["l"], reference.ecf_params_["l"], rtol=1e-6)

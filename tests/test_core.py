@@ -75,3 +75,19 @@ def test_subsets_do_not_warn_again():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         sites.subset([0]).drop_observations()
+
+
+def test_identifiers_must_be_unique():
+    with pytest.raises(ValueError, match="unique"):
+        Sites(ids=["a", "a"], x=[0.0, 500.0], y=[0.0, 900.0])
+
+
+def test_sites_are_hashable_and_compared_by_identity():
+    sites = Sites(ids=np.arange(2), x=[10.0, 500.0], y=[10.0, 500.0])
+    assert sites in {sites} and sites != sites.subset([0, 1])
+
+
+def test_package_exposes_its_version_and_the_hydrological_layer():
+    import korrige
+
+    assert korrige.__version__ and "hydro" in dir(korrige)

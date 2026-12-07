@@ -70,7 +70,7 @@ def _clean(q_obs: np.ndarray | None, q_bg: np.ndarray | None, min_discharge: flo
 
 def _shores(regions: list[str], region_info_path) -> list[str | None]:
     table = pd.read_csv(region_info_path)
-    lookup = {region: None if pd.isna(shore) else shore for region, shore in zip(table["region_id"].str.upper(), table["rive"])}
+    lookup = {region: None if pd.isna(shore) else shore for region, shore in zip(table["region_id"].str.upper(), table["rive"], strict=True)}
     return [lookup.get(r) for r in regions]
 
 
