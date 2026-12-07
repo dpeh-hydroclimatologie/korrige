@@ -101,9 +101,7 @@ The package depends only on numpy, scipy and pandas. The core never imports `kor
 
 ## Reference tests
 
-- `tests/test_reference_pyhydroclim.py` checks that `OptimalInterpolation` gives the same estimates and variances as `LachanceCloutierInterpolator`, in cross-validation and prediction, and the same R0 and L with the daily centred estimator. It is skipped without pyhydroclim, which is a provate package.
 - `tests/test_reference_xhydro.py` compares `OptimalInterpolation` with `xhydro.optimal_interpolation` on the xhydro test data. It is temporary: the optimal interpolation of xhydro is to be deprecated in favour of `korrige`. Run it with `pixi run -e xhydro test-xhydro`; it is skipped without xhydro. With the parameters fitted by xhydro and its haversine distance, `korrige` gives the same discharges in operational mode. The docstring of the file lists the differences found with xhydro 0.9.1 and how the tests work around them.
-- `tests/test_rqh_production.py` checks that `korrige` reproduces the R0, L and discharges written by the RQH chain for run 2026-11 (shore Sud, LN24HA), as recomputed on 2026-12-02. It is skipped unless the environment variables `KORRIGE_RQH_RUN` and `KORRIGE_RQH_KITDATA` point to the run and to its configuration files. `tests/rqh_data.py` reads the run.
 
 ## Choices and departures from the article
 

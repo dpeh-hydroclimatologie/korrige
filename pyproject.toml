@@ -50,7 +50,6 @@ scipy = "*"
 pandas = "*"
 pyproj = "*"
 xarray = "*"
-zarr = ">=2.13,<3"
 netcdf4 = "*"
 pytest = "*"
 # Carnets d'exemples de docs/notebooks : ipykernel et nbclient les exécutent, sans jupyterlab
